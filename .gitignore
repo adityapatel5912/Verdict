@@ -1,0 +1,65 @@
+# Secrets & Environment variables
+.env
+.env*
+*.env
+*.env.local
+.verdict_master.key
+*.key
+*.pem
+*.cert
+*.crt
+*.pfx
+*.p12
+secrets/
+credentials.json
+
+# Databases & SQLite files
+backend/verdict.db
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Logs
+*.log
+backend_server.log
+frontend_server.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Node / Frontend builds & dependencies
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+.eslintcache
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+env/
+ENV/
+
+# Testing & MCP artifacts
+.playwright-mcp/
+.playwright/
+playwright-report/
+test-results/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo

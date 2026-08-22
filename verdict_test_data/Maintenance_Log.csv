@@ -1,0 +1,6 @@
+Date,Equipment,Cost_INR,Issue,Downtime_Hours
+2024-01-15,Transformer,15000,Oil leakage,4
+2024-03-20,Main Panel,8000,Breaker replacement,2
+2024-06-10,AC Units,25000,Filter cleaning,6
+2024-08-05,Lighting,12000,LED retrofit,3
+2024-11-12,Generator,35000,Fuel + service,5

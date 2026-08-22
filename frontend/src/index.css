@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+/* VERDICT Nano — Light gold theme ONLY. No dark mode. */
+:root {
+  --cream: #FFFEF9;
+  --gold: #B8860B;
+  --gold-bright: #FFD700;
+  --gold-soft: #D4AF37;
+  --gold-chip: #F3E8C0;
+  --gold-area: #FEF3C7;
+  --text: #1A1A1A;
+  --text-2: #6B7280;
+  --border: #F3E8C0;
+  --red: #DC2626;
+  --red-bg: #FEF2F2;
+  --red-border: #FECACA;
+  --green: #059669;
+  --amber: #D97706;
+}
+
+html, body, #root {
+  height: 100%;
+  background: var(--cream);
+  color: var(--text);
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+body { margin: 0; }
+
+.card {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(184, 134, 11, 0.08);
+}
+
+.card-red {
+  background: var(--red-bg);
+  border: 1px solid var(--red-border);
+  border-radius: 12px;
+}
+
+.btn-gold {
+  background: var(--gold);
+  color: #fff;
+  border-radius: 8px;
+  font-weight: 600;
+  transition: background 0.15s;
+}
+.btn-gold:hover { background: #9a7209; }
+.btn-gold:disabled { background: #d3b26a; cursor: not-allowed; }
+
+.btn-outline {
+  border: 1px solid var(--gold);
+  color: var(--gold);
+  border-radius: 8px;
+  font-weight: 600;
+  background: #fff;
+}
+.btn-outline:hover { background: var(--gold-area); }
+
+.chip {
+  background: var(--gold-chip);
+  color: #7a5a0a;
+  border-radius: 9999px;
+  font-size: 11px;
+  padding: 2px 8px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.chip-green { background: #D1FAE5; color: #065F46; }
+.chip-amber { background: #FEF3C7; color: #92400E; }
+.chip-red { background: var(--red-bg); color: #991B1B; }
+
+.upload-drop {
+  border: 2px dashed var(--gold-soft);
+  border-radius: 12px;
+  background: #FFFDF5;
+  transition: all 0.15s;
+}
+.upload-drop.drag {
+  background: var(--gold-area);
+  border-color: var(--gold);
+}
+
+.scroll-gold::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll-gold::-webkit-scrollbar-thumb { background: var(--gold-chip); border-radius: 4px; }
+.scroll-gold::-webkit-scrollbar-track { background: transparent; }
+
+input[type="range"] {
+  accent-color: var(--gold);
+}
+
+/* recharts brush handle gold */
+.recharts-brush-slide { fill: #D4AF3755; }
+.recharts-brush-traveller rect { fill: #B8860B; }
+
+/* let timeline dots receive clicks (area fill overlays them otherwise) */
+.recharts-area, .recharts-area-curve, .recharts-curve.recharts-area-curve { pointer-events: none; }

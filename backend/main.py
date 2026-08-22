@@ -1,0 +1,516 @@
+# VERDICT Nano — FastAPI backend. Decision Stress-Test Lab.
+# React + Python. Deterministic Python engine. Anti-faking LLM. BYOK Fernet.
+import json
+import os
+import secrets
+import shutil
+
+from fastapi import Body, FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, PlainTextResponse
+from pydantic import BaseModel
+
+from . import state as state_svc
+from .chat import handler as chat_handler
+from .db import get_db, init_db, new_id, now, row_to_dict, rows_to_dicts
+from .engine import decision_model as dm
+from .extraction import claim_extractor
+from .export import exporters
+from .ingestion import parsers
+from .llm import provider_router
+from .redteam import orchestrator as redteam
+from .routers import branches, compare, gaps, heatmap, history, reality_check, share
+from .testdata import generator
+
+app = FastAPI(title="VERDICT Nano", version="1.0.0")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.include_router(history.router)
+app.include_router(reality_check.router)
+app.include_router(branches.router)
+app.include_router(gaps.router)
+app.include_router(share.router)
+app.include_router(heatmap.router)
+app.include_router(compare.router)
+
+
+@app.on_event("startup")
+def startup():
+    init_db()
+
+
+# ---------------- Decisions ----------------
+
+@app.post("/decisions")
+def create_decision(question: str = "Should Balasar Primary School install solar?"):
+    did = new_id("dec")
+    conn = get_db()
+    conn.execute("INSERT INTO decisions (id,question,created_at) VALUES (?,?,?)",
+                 (did, question, now()))
+    for var, val in dm.DEFAULT_INPUTS.items():
+        conn.execute("INSERT INTO model_inputs (decision_id,variable,value,updated_at) VALUES (?,?,?,?)",
+                     (did, var, val, now()))
+    conn.commit()
+    conn.close()
+    state_svc.add_timeline_event(did, "evidence_added", "decision created — initial state",
+                                 meta={"seed": True})
+    return {"decision_id": did, "question": question}
+
+
+@app.get("/decisions")
+def list_decisions():
+    conn = get_db()
+    rows = conn.execute("SELECT * FROM decisions ORDER BY created_at DESC").fetchall()
+    conn.close()
+    return [{"id": r["id"], "question": r["question"], "created_at": r["created_at"]}
+            for r in rows]
+
+
+@app.get("/decisions/{did}")
+def get_decision(did: str):
+    st = state_svc.build_state(did)
+    if st is None:
+        raise HTTPException(404, "decision not found")
+    conn = get_db()
+    rt = rows_to_dicts(conn.execute(
+        "SELECT * FROM redteam_runs WHERE decision_id=? ORDER BY created_at DESC LIMIT 12",
+        (did,)).fetchall())
+    chat = rows_to_dicts(conn.execute(
+        "SELECT * FROM chat_messages WHERE decision_id=? ORDER BY created_at DESC LIMIT 30",
+        (did,)).fetchall())
+    conn.close()
+    st["redteam"] = [json.loads(r["finding_json"]) | {"_id": r["id"], "_ts": r["created_at"],
+                                                      "_critic_key": r["critic"]} for r in rt]
+    st["chat"] = list(reversed(chat))
+    return st
+
+
+# ---------------- Evidence: upload / download / create ----------------
+
+@app.post("/decisions/{did}/evidence")
+async def upload_evidence(did: str, files: list[UploadFile] = File(...)):
+    existing = state_svc.list_evidence(did)
+    if len(existing) + len(files) > parsers.MAX_FILES:
+        raise HTTPException(400, f"Max {parsers.MAX_FILES} files per decision")
+    out = []
+    for f in files:
+        data = await f.read()
+        if len(data) > parsers.MAX_SIZE:
+            raise HTTPException(400, f"{f.filename} exceeds 10MB")
+        ftype = parsers.detect_type(f.filename, data)
+        if not ftype:
+            raise HTTPException(400, f"{f.filename}: type mismatch or unsupported "
+                                     "(magic bytes check failed; allowed: pdf, md, xlsx, csv, txt)")
+        d = parsers.decision_dir(did)
+        safe_name = secrets.token_urlsafe(4) + "_" + os.path.basename(f.filename).replace("..", "_")
+        path = os.path.join(d, safe_name)
+        with open(path, "wb") as fh:
+            fh.write(data)
+        summary = parsers.file_summary(path, ftype)
+        ev = {"id": new_id("ev"), "decision_id": did, "filename": f.filename, "type": ftype,
+              "size": len(data), "storage_path": path, "pages": summary["pages"],
+              "sheets": summary["sheets"], "uploaded_at": now()}
+        conn = get_db()
+        conn.execute(
+            """INSERT INTO evidence (id,decision_id,filename,type,size,storage_path,pages,sheets,uploaded_at)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            (ev["id"], did, ev["filename"], ev["type"], ev["size"], ev["storage_path"],
+             ev["pages"], ev["sheets"], ev["uploaded_at"]))
+        conn.commit()
+        conn.close()
+        state_svc.add_timeline_event(did, "evidence_added", f"uploaded {f.filename}",
+                                     source_id=ev["id"])
+        out.append({k: v for k, v in ev.items() if k != "pages_data"})
+    return {"uploaded": out}
+
+
+@app.delete("/decisions/{did}/evidence/{eid}")
+def delete_evidence(did: str, eid: str):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM evidence WHERE id=? AND decision_id=?",
+                       (eid, did)).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(404, "evidence not found")
+    try:
+        os.remove(row["storage_path"])
+    except OSError:
+        pass
+    conn.execute("DELETE FROM claims WHERE evidence_id=?", (eid,))
+    conn.execute("DELETE FROM evidence WHERE id=?", (eid,))
+    conn.commit()
+    conn.close()
+    state_svc.add_timeline_event(did, "evidence_removed", f"deleted {row['filename']}")
+    return {"deleted": eid}
+
+
+@app.get("/decisions/{did}/download/{eid}")
+def download_evidence(did: str, eid: str):
+    conn = get_db()
+    row = conn.execute("SELECT * FROM evidence WHERE id=? AND decision_id=?",
+                       (eid, did)).fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(404, "evidence not found")
+    return FileResponse(row["storage_path"], filename=row["filename"])
+
+
+@app.post("/decisions/{did}/create/{kind}")
+def create_test_file(did: str, kind: str):
+    """Create test data: md | csv | xlsx | pdf | maintenance (reportlab/openpyxl generated)."""
+    if kind not in generator.GENERATORS:
+        raise HTTPException(400, f"kind must be one of {list(generator.GENERATORS)}")
+    existing = state_svc.list_evidence(did)
+    filename = generator.GENERATORS[kind][0]
+    if any(e["filename"] == filename for e in existing):
+        eid = next(e["id"] for e in existing if e["filename"] == filename)
+        download = f"/decisions/{did}/download/{eid}"
+        return {"evidence_id": eid, "filename": filename, "already_existed": True,
+                "download_url": download}
+    path = generator.generate(kind, parsers.decision_dir(did))
+    with open(path, "rb") as f:
+        data = f.read()
+    summary = parsers.file_summary(path, generator.GENERATORS[kind][0].split(".")[-1])
+    ev = {"id": new_id("ev"), "decision_id": did, "filename": os.path.basename(path),
+          "type": kind if kind in ("md", "csv", "xlsx", "pdf") else "csv",
+          "size": len(data), "storage_path": path, "pages": summary["pages"],
+          "sheets": summary["sheets"], "uploaded_at": now()}
+    conn = get_db()
+    conn.execute(
+        """INSERT INTO evidence (id,decision_id,filename,type,size,storage_path,pages,sheets,uploaded_at)
+           VALUES (?,?,?,?,?,?,?,?,?)""",
+        (ev["id"], did, ev["filename"], ev["type"], ev["size"], ev["storage_path"],
+         ev["pages"], ev["sheets"], ev["uploaded_at"]))
+    conn.commit()
+    conn.close()
+    state_svc.add_timeline_event(did, "evidence_added", f"created {ev['filename']} (Python generator)",
+                                 source_id=ev["id"])
+    return {"evidence_id": ev["id"], "filename": ev["filename"],
+            "download_url": f"/decisions/{did}/download/{ev['id']}"}
+
+
+# ---------------- Extract ----------------
+
+@app.post("/decisions/{did}/extract")
+async def extract(did: str, use_llm: bool = True):
+    evidence = state_svc.list_evidence(did)
+    if not evidence:
+        raise HTTPException(400, "no evidence uploaded")
+    conn = get_db()
+    conn.execute("DELETE FROM claims WHERE decision_id=?", (did,))
+    conn.execute("DELETE FROM assumptions WHERE decision_id=?", (did,))
+    conn.commit()
+    conn.close()
+    claims = claim_extractor.extract_regex(did, evidence)
+    method_note = "regex"
+    if use_llm:
+        try:
+            llm_claims, model = await claim_extractor.extract_llm(did, evidence)
+            if llm_claims:
+                claims = claims + llm_claims
+                method_note = f"regex + llm ({model})"
+        except Exception:  # noqa: BLE001 — regex provenance always stands alone
+            method_note = "regex (llm unavailable)"
+    claim_extractor.persist_claims(claims)
+    assumptions = claim_extractor.build_assumptions(did, claims)
+    claim_extractor.persist_assumptions(assumptions)
+    state_svc.add_timeline_event(did, "evidence_added",
+                                 f"extraction: {len(claims)} claims, {len(assumptions)} assumptions ({method_note})")
+    return {"claims": len(claims), "assumptions": len(assumptions), "method": method_note}
+
+
+# ---------------- Model / scenarios / assumptions ----------------
+
+@app.post("/decisions/{did}/calculate")
+def calculate(did: str):
+    return dm.run_with(state_svc.get_inputs(did))
+
+
+class ScenarioBody(BaseModel):
+    variable: str
+    value: float
+    cause: str | None = None
+
+
+class AssumptionPatch(BaseModel):
+    value: float | None = None
+    status: str | None = None
+    statement: str | None = None
+
+
+class RealityCheckBody(BaseModel):
+    assumption_id: str
+    new_value: float
+    source_note: str
+
+
+class ChatBody(BaseModel):
+    message: str
+
+
+@app.post("/decisions/{did}/scenario")
+def scenario(did: str, body: ScenarioBody):
+    if body.variable not in dm.DEFAULT_INPUTS:
+        raise HTTPException(400, f"unknown variable {body.variable}")
+    return state_svc.apply_scenario(did, body.variable, body.value, body.cause)
+
+
+@app.patch("/decisions/{did}/assumptions/{aid}")
+def edit_assumption(did: str, aid: str, body: AssumptionPatch = Body(...)):
+    value, status, statement = body.value, body.status, body.statement
+    conn = get_db()
+    row = conn.execute("SELECT * FROM assumptions WHERE id=? AND decision_id=?",
+                       (aid, did)).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(404, "assumption not found")
+    updates, params = [], []
+    if value is not None:
+        updates += ["value=?", "updated_at=?"]
+        params += [value, now()]
+    if status is not None:
+        if status not in ("verified", "unverified", "challenged"):
+            conn.close()
+            raise HTTPException(400, "status must be verified|unverified|challenged")
+        updates += ["status=?"]
+        params += [status]
+    if statement is not None:
+        updates += ["statement=?"]
+        params += [statement]
+    params += [aid]
+    conn.execute(f"UPDATE assumptions SET {', '.join(updates)} WHERE id=?", params)
+    conn.commit()
+    conn.close()
+    if value is not None and row["variable"] in dm.DEFAULT_INPUTS:
+        state_svc.set_input(did, row["variable"], value)
+    changed = []
+    if value is not None:
+        changed.append(f"value {row['value']} -> {value}")
+    if status is not None:
+        changed.append(f"status {row['status']} -> {status}")
+    state_svc.add_timeline_event(did, "assumption_verified" if status == "verified" else "assumption_edited",
+                                 f"assumption {row['variable'] or aid}: {', '.join(changed)}",
+                                 assumption_id=aid)
+    return state_svc.list_assumptions(did)
+
+
+@app.post("/decisions/{did}/reality-check")
+def reality_check(did: str, body: RealityCheckBody):
+    try:
+        return state_svc.apply_reality_check(did, body.assumption_id, body.new_value, body.source_note)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+@app.get("/decisions/{did}/timeline")
+def timeline(did: str):
+    return state_svc.list_timeline(did)
+
+
+@app.get("/decisions/{did}/what-would-change-mind")
+def wwm(did: str):
+    return dm.what_would_change_mind(state_svc.get_inputs(did))
+
+
+# ---------------- Demo seed ----------------
+
+DEMO_TIMELINE = [
+    ("evidence_added", 84, "initial evidence base — 5 files, claims extracted with page refs"),
+    ("assumption_verified", 88, "vendor quote cross-checked: install $38k [Quote p.2], consumption 198,150 kWh [Bills p.1]"),
+    ("reality_check", 79, "maintenance reality: $200 assumed -> $1,140/y (Maintenance_Log.csv, 5 events)"),
+    ("scenario_run", 71, "scenario: rate $0.14 -> $0.10 (tariff risk) — payback 7.5y -> 10.5y, restored pending verification"),
+    ("red_team", 64, "red team: Skeptic flagged lifespan 25y + yield 37,500 kWh as vendor-only (no independent source)"),
+    ("reality_check", 48, "reality: dust loss 0% -> 18% (Balasar climate; cleaning not budgeted)"),
+    ("assumption_verified", 62, "net metering policy partially verified: ~70% export credit (GUVNL), not 100%"),
+]
+
+
+@app.post("/decisions/{did}/demo")
+async def seed_demo(did: str):
+    """Rebuild demo history: 5 test files, extraction, challenged statuses, spec timeline
+    84->88->79->71->64->48->62. Current inputs stay at vendor baseline (YES case)."""
+    # wipe auto events; reset inputs to vendor baseline (the YES case)
+    conn = get_db()
+    dec = conn.execute("SELECT * FROM decisions WHERE id=?", (did,)).fetchone()
+    if not dec:
+        conn.close()
+        raise HTTPException(404, "decision not found")
+    conn.execute("DELETE FROM timeline_events WHERE decision_id=?", (did,))
+    conn.execute("DELETE FROM redteam_runs WHERE decision_id=?", (did,))
+    conn.execute("DELETE FROM chat_messages WHERE decision_id=?", (did,))
+    conn.execute("DELETE FROM reality_checks WHERE decision_id=?", (did,))
+    conn.execute("DELETE FROM model_inputs WHERE decision_id=?", (did,))
+    for var, val in dm.DEFAULT_INPUTS.items():
+        conn.execute("INSERT INTO model_inputs (decision_id,variable,value,updated_at) VALUES (?,?,?,?)",
+                     (did, var, val, now()))
+    conn.commit()
+    conn.close()
+    for kind in ("md", "csv", "xlsx", "pdf", "maintenance"):
+        create_test_file(did, kind)
+    await extract(did, use_llm=False)
+    # honest statuses: conflicts flagged, vendor-only stays unverified
+    conn = get_db()
+    marks = {
+        "rate": ("challenged", "bills show actual $0.096/kWh [Bills p.1] vs $0.14 used — conflict"),
+        "maintenance": ("challenged", "Maintenance_Log.csv: Rs 95,000/y = $1,140 actual vs $200 quoted"),
+        "escalation": ("challenged", "bill history ~1.5%/y vs 4%/y vendor claim"),
+        "install_cost": ("verified", "Quote p.4 $38,000 cross-checked against proposal cost table"),
+        "net_metering": ("verified", "GUVNL 2024 policy confirmed ~70% export credit (not 100% as quoted)"),
+    }
+    for var, (status, note) in marks.items():
+        conn.execute("UPDATE assumptions SET status=?, note=? WHERE decision_id=? AND variable=?",
+                     (status, note, did, var))
+    # bills-derived verified assumptions (independent of vendor): consumption, cost, peak
+    claims = state_svc.list_claims(did)
+    bill_claims = [c for c in claims if c.get("evidence_filename") in
+                   ("School_Energy_Bills.pdf", "Electricity_Usage.xlsx", "Electricity_Usage.csv")]
+    extras = [
+        ("consumption", "Annual consumption 2024 (kWh)", 198150.0, "consumption", "198150"),
+        ("annual_cost", "Annual electricity cost 2024 ($)", 19022.0, "cost", "19022"),
+        ("peak_demand", "Peak demand (kW)", 132.0, "peak", "132"),
+    ]
+    for var, statement, value, _kw, needle in extras:
+        src = next((c["id"] for c in bill_claims if needle in c["text"].replace(",", "")), None)
+        if not any(a["variable"] == var for a in state_svc.list_assumptions(did)):
+            conn.execute(
+                """INSERT INTO assumptions (id,decision_id,statement,source_claim_id,variable,value,
+                   status,note,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                (new_id("asm"), did, statement, src, var, value, "verified" if src else "unverified",
+                 "verified against uploaded bills (independent source)" if src else "evidence gap",
+                 now(), now()))
+    conn.commit()
+    conn.close()
+    # seed narrative timeline (robustness history as recorded; live events continue from 62)
+    asm = {a["variable"]: a["id"] for a in state_svc.list_assumptions(did)}
+    claims = state_svc.list_claims(did)
+    conn = get_db()
+    conn.execute("DELETE FROM timeline_events WHERE decision_id=?", (did,))
+    t = now() - len(DEMO_TIMELINE) * 120  # spread over the past minutes
+    prev = DEMO_TIMELINE[0][1]
+    for i, (etype, to_r, cause) in enumerate(DEMO_TIMELINE):
+        asm_id = None
+        if etype == "reality_check" and "maintenance" in cause:
+            asm_id = asm.get("maintenance")
+        elif etype == "reality_check":
+            asm_id = asm.get("dust_loss")
+        elif etype == "red_team":
+            asm_id = asm.get("years")
+        elif etype == "assumption_verified" and "net metering" in cause:
+            asm_id = asm.get("net_metering")
+        conn.execute(
+            """INSERT INTO timeline_events (id,decision_id,ts,type,cause,from_robustness,
+               to_robustness,source_id,assumption_id,meta_json) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            (new_id("evt"), did, t + i * 120, etype, cause, prev if i else 84, to_r,
+             claims[0]["evidence_id"] if claims else None, asm_id,
+             json.dumps({"seed": True, "demo_narrative": True})))
+        prev = to_r
+    conn.commit()
+    conn.close()
+    return {"seeded": True, "files": 5, "timeline_points": [p[1] for p in DEMO_TIMELINE],
+            "note": "history seeded; current state recomputes live from here"}
+
+
+# ---------------- Red Team ----------------
+
+@app.post("/decisions/{did}/redteam")
+async def red_team(did: str):
+    results = await redteam.run_redteam(did)
+    drop = None
+    if results:
+        ev = state_svc.add_timeline_event(
+            did, "red_team",
+            f"red team: {sum(len(r.get('findings', [])) for r in results)} findings "
+            f"({', '.join(r['critic'] for r in results)})")
+        drop = ev
+        from .services.history_service import maybe_autosave
+        maybe_autosave(did, ev)
+    return {"critics": results, "event": drop}
+
+
+# ---------------- Chat ----------------
+
+@app.post("/decisions/{did}/chat")
+async def chat(did: str, body: ChatBody):
+    try:
+        return await chat_handler.chat(did, body.message)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+
+
+# ---------------- Exports ----------------
+
+@app.get("/decisions/{did}/export/pdf")
+def export_pdf(did: str):
+    st = state_svc.build_state(did)
+    if st is None:
+        raise HTTPException(404, "decision not found")
+    return FileResponse(exporters.export_pdf(st), filename="VERDICT_Decision_Audit.pdf",
+                        media_type="application/pdf")
+
+
+@app.get("/decisions/{did}/export/xlsx")
+def export_xlsx(did: str):
+    st = state_svc.build_state(did)
+    if st is None:
+        raise HTTPException(404, "decision not found")
+    return FileResponse(exporters.export_xlsx(st), filename="VERDICT_Decision_Audit.xlsx",
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@app.get("/decisions/{did}/export/md")
+def export_md(did: str, response_class=PlainTextResponse):
+    st = state_svc.build_state(did)
+    if st is None:
+        raise HTTPException(404, "decision not found")
+    return PlainTextResponse(exporters.export_md(st), media_type="text/markdown",
+                             headers={"Content-Disposition": "attachment; filename=VERDICT_Audit.md"})
+
+
+@app.get("/decisions/{did}/export/csv")
+def export_csv(did: str):
+    st = state_svc.build_state(did)
+    if st is None:
+        raise HTTPException(404, "decision not found")
+    return PlainTextResponse(exporters.export_csv(st), media_type="text/csv",
+                             headers={"Content-Disposition": "attachment; filename=VERDICT_Audit.csv"})
+
+
+# ---------------- BYOK settings ----------------
+
+@app.get("/settings/providers")
+def providers():
+    return provider_router.get_provider_status()
+
+
+@app.get("/settings/keys")
+def keys():
+    return provider_router.list_api_keys()
+
+
+@app.post("/settings/keys")
+async def save_key(provider: str, api_key: str, base_url: str = None, model: str = None,
+                   custom_headers: dict = None):
+    if provider not in provider_router.PROVIDERS:
+        raise HTTPException(400, "unknown provider")
+    base = base_url or provider_router.PROVIDERS[provider]["base_url"]
+    test = await provider_router.test_connection(base, api_key, custom_headers)
+    saved = provider_router.save_api_key("demo", provider, api_key, base_url or
+                                         (None if provider != "custom" else base), model, custom_headers,
+                                         test["is_valid"])
+    return {"saved": saved, "test": {**test, "models": (test.get("models") or [])[:20]}}
+    # plain key never returned; stored Fernet-encrypted
+
+
+@app.delete("/settings/keys/{key_id}")
+def delete_key(key_id: str):
+    provider_router.delete_api_key("demo", key_id)
+    return {"deleted": key_id}
+
+
+@app.post("/settings/test")
+async def test_settings(base_url: str, api_key: str, custom_headers: dict = None):
+    return await provider_router.test_connection(base_url, api_key, custom_headers)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "engine": "python-deterministic", "version": "VERDICT Nano 1.0"}

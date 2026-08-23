@@ -24,6 +24,15 @@ from .testdata import generator
 
 app = FastAPI(title="VERDICT Nano", version="1.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+@app.middleware("http")
+async def api_prefix_middleware(request, call_next):
+    if request.scope.get("type") == "http" and request.url.path.startswith("/api/"):
+        request.scope["path"] = request.url.path[4:]  # strip /api prefix
+    return await call_next(request)
+
+
 app.include_router(history.router)
 app.include_router(reality_check.router)
 app.include_router(branches.router)
@@ -514,3 +523,24 @@ async def test_settings(base_url: str, api_key: str, custom_headers: dict = None
 @app.get("/health")
 def health():
     return {"status": "ok", "engine": "python-deterministic", "version": "VERDICT Nano 1.0"}
+
+
+# ---------------- Static SPA Serving (Production) ----------------
+from fastapi.staticfiles import StaticFiles
+
+_FRONTEND_DIST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend", "dist")
+
+if os.path.exists(_FRONTEND_DIST):
+    _assets_dir = os.path.join(_FRONTEND_DIST, "assets")
+    if os.path.exists(_assets_dir):
+        app.mount("/assets", StaticFiles(directory=_assets_dir), name="assets")
+
+    @app.get("/{full_path:path}")
+    async def serve_spa(full_path: str):
+        if full_path in ("docs", "openapi.json", "redoc") or full_path.startswith("api/"):
+            raise HTTPException(404, "Not found")
+        file_path = os.path.join(_FRONTEND_DIST, full_path)
+        if os.path.isfile(file_path):
+            return FileResponse(file_path)
+        return FileResponse(os.path.join(_FRONTEND_DIST, "index.html"))
+

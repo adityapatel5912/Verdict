@@ -159,10 +159,9 @@ def resolve_credentials(user_id: str, provider: str, explicit: dict | None = Non
             "headers": {},
             "source": "env",
         }
-    if provider in ("custom", "ollama"):
-        base = os.environ.get("VERDICT_CUSTOM_BASE_URL", prov_cfg["base_url"])
+    if provider in ("custom", "ollama") and os.environ.get("VERDICT_CUSTOM_BASE_URL"):
         return {
-            "base_url": base,
+            "base_url": os.environ["VERDICT_CUSTOM_BASE_URL"],
             "api_key": os.environ.get("VERDICT_CUSTOM_API_KEY", "ollama"),
             "model": os.environ.get("VERDICT_CUSTOM_MODEL", prov_cfg["default_model"] or "llama3.2"),
             "headers": {},
@@ -249,23 +248,39 @@ async def call_llm(task: str, messages: list, json_mode: bool = False, tools: li
 
 
 async def test_connection(base_url: str, api_key: str, custom_headers: dict | None = None, model: str | None = None) -> dict:
-    """Test connection with GET /models and fallback to POST /chat/completions ping."""
+    """Test connection with GET /models, Ollama /api/tags, and fallback to POST /chat/completions ping."""
     clean_url = (base_url or "https://api.openai.com/v1").rstrip('/')
-    headers = {"Authorization": f"Bearer {api_key}", **(custom_headers or {})}
+    effective_key = api_key or ("ollama" if "localhost" in clean_url or "127.0.0.1" in clean_url else "")
+    headers = {"Authorization": f"Bearer {effective_key}", **(custom_headers or {})}
     
-    # 1. Try GET /models
+    # 1. Try standard OpenAI-compatible GET /models
     try:
         async with httpx.AsyncClient(timeout=8) as client:
             resp = await client.get(f"{clean_url}/models", headers=headers)
             if resp.status_code == 200:
                 data = resp.json()
                 models = [m.get("id") for m in data.get("data", []) if isinstance(m, dict) and m.get("id")][:40]
-                return {"is_valid": True, "models": models}
+                if models:
+                    return {"is_valid": True, "models": models}
     except Exception:
         pass
 
+    # 1b. If Ollama local, try native Ollama /api/tags
+    if "localhost" in clean_url or "127.0.0.1" in clean_url or "11434" in clean_url:
+        try:
+            root_url = clean_url.replace("/v1", "")
+            async with httpx.AsyncClient(timeout=5) as client:
+                resp = await client.get(f"{root_url}/api/tags")
+                if resp.status_code == 200:
+                    data = resp.json()
+                    models = [m.get("name") for m in data.get("models", []) if isinstance(m, dict) and m.get("name")][:40]
+                    if models:
+                        return {"is_valid": True, "models": models}
+        except Exception:
+            pass
+
     # 2. Try minimal POST /chat/completions ping
-    test_model = model or "gpt-4o-mini"
+    test_model = model or ("llama3.2:3b" if "11434" in clean_url or "localhost" in clean_url else "gpt-4o-mini")
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             resp = await client.post(

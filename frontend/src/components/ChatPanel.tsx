@@ -91,7 +91,6 @@ export default function ChatPanel({ did, onRefresh, onError }: Props) {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
-  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [listening, setListening] = useState(false);
   const [speakingId, setSpeakingId] = useState<number | null>(null);
   const recognition = useRef<SpeechRecognitionLike | null>(null);
@@ -119,15 +118,21 @@ export default function ChatPanel({ did, onRefresh, onError }: Props) {
   };
 
   useEffect(() => {
-    if (!historyLoaded) {
-      api.getState(did).then((st) => {
-        setMessages(st.chat.map((m) => ({ role: m.role, content: m.content, tool_calls: m.tool_calls ?? null })));
-        setHistoryLoaded(true);
-      }).catch(() => setHistoryLoaded(true));
-    }
-  }, [did, historyLoaded]);
+    api.getState(did).then((st) => {
+      setMessages((st.chat || []).map((m) => ({ role: m.role, content: m.content, tool_calls: m.tool_calls ?? null })));
+    }).catch(() => setMessages([]));
+  }, [did]);
 
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+
+  const handleClearChat = async () => {
+    try {
+      await api.clearChat(did);
+      setMessages([]);
+    } catch (e) {
+      onError(String((e as Error).message));
+    }
+  };
 
   const send = async () => {
     const text = input.trim();
@@ -155,9 +160,20 @@ export default function ChatPanel({ did, onRefresh, onError }: Props) {
 
   return (
     <div className="card p-4 flex flex-col" style={{ height: '40vh', minHeight: 360 }}>
-      <div className="flex items-center justify-between">
-        <h2 className="font-bold text-[#B8860B]">CHAT — Decision Operator</h2>
-        <span className="chip">anti-faking · tools only · never invents numbers</span>
+      <div className="flex items-center justify-between flex-wrap gap-1">
+        <div className="flex items-center gap-2">
+          <h2 className="font-bold text-[#B8860B]">CHAT — Operator</h2>
+          {messages.length > 0 && (
+            <button
+              onClick={() => void handleClearChat()}
+              className="text-[10px] text-[#DC2626] font-semibold hover:underline border border-[#FECACA] bg-[#FEF2F2] px-1.5 py-0.5 rounded"
+              title="Clear current conversation"
+            >
+              + New Chat
+            </button>
+          )}
+        </div>
+        <span className="chip text-[10px]">anti-faking · tools only</span>
       </div>
 
       <div className="flex-1 overflow-y-auto scroll-gold mt-2 pr-1 flex flex-col gap-2">

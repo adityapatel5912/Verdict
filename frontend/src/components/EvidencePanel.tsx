@@ -50,7 +50,16 @@ export default function EvidencePanel({ state, did, highlight, onHighlight, onFo
     setBusy(`Generating ${kind} (Python openpyxl/reportlab)…`);
     onError(null);
     try {
-      await api.createTestFile(did, kind);
+      const res = await api.createTestFile(did, kind);
+      // Automatically download to user's PC
+      if (res?.evidence_id) {
+        const a = document.createElement('a');
+        a.href = api.downloadUrl(did, res.evidence_id);
+        a.download = res.filename || `${kind}_file`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
       await api.extract(did, true);
       onRefresh();
     } catch (e) {

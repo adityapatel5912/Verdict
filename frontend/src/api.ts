@@ -23,6 +23,15 @@ export const api = {
   createDecision: (question: string) =>
     req<{ decision_id: string }>(`/decisions?question=${encodeURIComponent(question)}`, { method: 'POST' }),
 
+  deleteDecision: (did: string) =>
+    req<{ deleted: string }>(`/decisions/${did}`, { method: 'DELETE' }),
+
+  resetDecisions: () =>
+    req<{ reset: boolean; decision_id: string }>('/decisions/reset', { method: 'POST' }),
+
+  clearChat: (did: string) =>
+    req<{ cleared: boolean }>(`/decisions/${did}/chat`, { method: 'DELETE' }),
+
   getState: (did: string) => req<import('./types').DecisionState>(`/decisions/${did}`),
 
   seedDemo: (did: string) =>

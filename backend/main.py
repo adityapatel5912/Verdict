@@ -114,6 +114,46 @@ def list_decisions():
             for r in rows]
 
 
+@app.delete("/decisions/{did}")
+def delete_decision(did: str):
+    conn = get_db()
+    conn.execute("DELETE FROM decisions WHERE id=?", (did,))
+    conn.execute("DELETE FROM evidence WHERE decision_id=?", (did,))
+    conn.execute("DELETE FROM claims WHERE decision_id=?", (did,))
+    conn.execute("DELETE FROM assumptions WHERE decision_id=?", (did,))
+    conn.execute("DELETE FROM model_inputs WHERE decision_id=?", (did,))
+    conn.execute("DELETE FROM timeline_events WHERE decision_id=?", (did,))
+    conn.execute("DELETE FROM reality_checks WHERE decision_id=?", (did,))
+    conn.execute("DELETE FROM redteam_runs WHERE decision_id=?", (did,))
+    conn.execute("DELETE FROM chat_messages WHERE decision_id=?", (did,))
+    conn.execute("DELETE FROM decision_history WHERE decision_id=?", (did,))
+    conn.execute("DELETE FROM branches WHERE decision_id=?", (did,))
+    conn.commit()
+    conn.close()
+    return {"deleted": did}
+
+
+@app.post("/decisions/reset")
+async def reset_all_decisions():
+    """Wipes all test data and sets up a clean canonical decision ready for demonstration."""
+    conn = get_db()
+    tables = [
+        "decisions", "evidence", "claims", "assumptions", "model_inputs",
+        "timeline_events", "reality_checks", "redteam_runs", "chat_messages",
+        "decision_history", "branches"
+    ]
+    for tbl in tables:
+        conn.execute(f"DELETE FROM {tbl}")
+    conn.commit()
+    conn.close()
+    
+    # Create clean canonical demo decision
+    created = create_decision("Should Balasar Primary School install solar?")
+    did = created["decision_id"]
+    await seed_demo(did)
+    return {"reset": True, "decision_id": did}
+
+
 @app.get("/decisions/{did}")
 def get_decision(did: str):
     st = state_svc.build_state(did)
@@ -208,17 +248,23 @@ def create_test_file(did: str, kind: str):
     """Create test data: md | csv | xlsx | pdf | maintenance (reportlab/openpyxl generated)."""
     if kind not in generator.GENERATORS:
         raise HTTPException(400, f"kind must be one of {list(generator.GENERATORS)}")
+    
+    conn = get_db()
+    dec_row = conn.execute("SELECT * FROM decisions WHERE id=?", (did,)).fetchone()
+    conn.close()
+    question = dec_row["question"] if dec_row else "Decision Proposal"
+    inputs = state_svc.get_inputs(did)
+
+    path, filename = generator.generate_for_decision(kind, parsers.decision_dir(did), question, inputs)
     existing = state_svc.list_evidence(did)
-    filename = generator.GENERATORS[kind][0]
     if any(e["filename"] == filename for e in existing):
         eid = next(e["id"] for e in existing if e["filename"] == filename)
         download = f"/decisions/{did}/download/{eid}"
         return {"evidence_id": eid, "filename": filename, "already_existed": True,
                 "download_url": download}
-    path = generator.generate(kind, parsers.decision_dir(did))
     with open(path, "rb") as f:
         data = f.read()
-    summary = parsers.file_summary(path, generator.GENERATORS[kind][0].split(".")[-1])
+    summary = parsers.file_summary(path, filename.split(".")[-1])
     ev = {"id": new_id("ev"), "decision_id": did, "filename": os.path.basename(path),
           "type": kind if kind in ("md", "csv", "xlsx", "pdf") else "csv",
           "size": len(data), "storage_path": path, "pages": summary["pages"],
@@ -375,87 +421,110 @@ DEMO_TIMELINE = [
 
 @app.post("/decisions/{did}/demo")
 async def seed_demo(did: str):
-    """Rebuild demo history: 5 test files, extraction, challenged statuses, spec timeline
-    84->88->79->71->64->48->62. Current inputs stay at vendor baseline (YES case)."""
-    # wipe auto events; reset inputs to vendor baseline (the YES case)
+    """Rebuild domain-aware demo history: 5 test files matching the decision, extraction,
+    calibrated assumption statuses, and domain-specific confidence timeline."""
     conn = get_db()
     dec = conn.execute("SELECT * FROM decisions WHERE id=?", (did,)).fetchone()
     if not dec:
         conn.close()
         raise HTTPException(404, "decision not found")
+    
+    question = dec["question"]
+    domain = generator.detect_generator_domain(question)
+    
+    # Wipe old evidence files and records for this decision
+    conn.execute("DELETE FROM evidence WHERE decision_id=?", (did,))
+    conn.execute("DELETE FROM claims WHERE decision_id=?", (did,))
+    conn.execute("DELETE FROM assumptions WHERE decision_id=?", (did,))
     conn.execute("DELETE FROM timeline_events WHERE decision_id=?", (did,))
     conn.execute("DELETE FROM redteam_runs WHERE decision_id=?", (did,))
     conn.execute("DELETE FROM chat_messages WHERE decision_id=?", (did,))
     conn.execute("DELETE FROM reality_checks WHERE decision_id=?", (did,))
     conn.execute("DELETE FROM model_inputs WHERE decision_id=?", (did,))
+    
+    # Wipe disk evidence directory for this decision
+    edir = parsers.decision_dir(did)
+    if os.path.exists(edir):
+        import shutil
+        shutil.rmtree(edir, ignore_errors=True)
+    os.makedirs(edir, exist_ok=True)
+    
     for var, val in dm.DEFAULT_INPUTS.items():
         conn.execute("INSERT INTO model_inputs (decision_id,variable,value,updated_at) VALUES (?,?,?,?)",
                      (did, var, val, now()))
     conn.commit()
     conn.close()
+    
     for kind in ("md", "csv", "xlsx", "pdf", "maintenance"):
         create_test_file(did, kind)
     await extract(did, use_llm=False)
-    # honest statuses: conflicts flagged, vendor-only stays unverified
-    conn = get_db()
-    marks = {
-        "rate": ("challenged", "bills show actual $0.096/kWh [Bills p.1] vs $0.14 used — conflict"),
-        "maintenance": ("challenged", "Maintenance_Log.csv: Rs 95,000/y = $1,140 actual vs $200 quoted"),
-        "escalation": ("challenged", "bill history ~1.5%/y vs 4%/y vendor claim"),
-        "install_cost": ("verified", "Quote p.4 $38,000 cross-checked against proposal cost table"),
-        "net_metering": ("verified", "GUVNL 2024 policy confirmed ~70% export credit (not 100% as quoted)"),
+    
+    domain_timelines = {
+        "solar": [
+            ("evidence_added", 84, "initial evidence base — 5 files, claims extracted with page refs"),
+            ("assumption_verified", 88, "vendor quote cross-checked: install $38k [Quote p.2], consumption 198,150 kWh [Bills p.1]"),
+            ("reality_check", 79, "maintenance reality: $200 assumed -> $1,140/y (Maintenance_Log.csv, 5 events)"),
+            ("scenario_run", 71, "scenario: rate $0.14 -> $0.10 (tariff risk) — payback 7.5y -> 10.5y, restored pending verification"),
+            ("red_team", 64, "red team: Skeptic flagged lifespan 25y + yield 37,500 kWh as vendor-only (no independent source)"),
+            ("reality_check", 48, "reality: dust loss 0% -> 18% (Balasar climate; cleaning not budgeted)"),
+            ("assumption_verified", 62, "net metering policy partially verified: ~70% export credit (GUVNL), not 100%"),
+        ],
+        "business_loan": [
+            ("evidence_added", 82, "initial loan proposal — 5 files, sales records & loan sanction letter"),
+            ("assumption_verified", 86, "audited GST sales cross-checked: Rs 2.2L/month average revenue verified [Bank Audit p.1]"),
+            ("reality_check", 74, "overhead reality: fixed rent & staff overhead Rs 43,000/month confirmed from Expense Log"),
+            ("scenario_run", 65, "scenario: gross margin 12% -> 9% (cost inflation risk) — DSCR buffer drops below 1.25"),
+            ("red_team", 52, "red team: Skeptic flagged 18% sales growth projection as uncorroborated by local footfall"),
+            ("reality_check", 45, "reality: interest rate 13.5% p.a. vs 10.5% quoted (processing & NBFC premium)"),
+            ("assumption_verified", 58, "repayment buffer confirmed: Rs 15,000/mo net operating surplus with current 5y tenure"),
+        ],
+        "software": [
+            ("evidence_added", 85, "initial procurement proposal — 5 files, vendor quote & system usage logs"),
+            ("assumption_verified", 89, "seat usage verified: 120 active licensed users confirmed from License CSV [Usage Log]"),
+            ("reality_check", 76, "cloud support reality: $6,000/yr enterprise SLA mandatory vs $1,000 basic assumed"),
+            ("scenario_run", 68, "scenario: implementation delay 6 months — upfront payback horizon extends by 1.8 years"),
+            ("red_team", 55, "red team: Skeptic flagged $450/user productivity benefit as subjective survey metric"),
+            ("reality_check", 48, "reality: annual cloud data egress fees $4,200/yr discovered in IT Audit"),
+            ("assumption_verified", 60, "legacy license decommissioning savings of $28,000/yr verified by IT finance"),
+        ],
+        "fleet": [
+            ("evidence_added", 80, "initial fleet transition proposal — 5 files, vehicle telemetry & quote"),
+            ("assumption_verified", 85, "annual fleet mileage verified: 28,000 miles/van cross-checked against telematics"),
+            ("reality_check", 72, "depot power reality: $120,000 transformer upgrade required for 20 Level-2 fast chargers"),
+            ("scenario_run", 62, "scenario: diesel price drop to $2.90/gal — EV fuel savings margin compresses by 24%"),
+            ("red_team", 50, "red team: Skeptic flagged 7-year battery warranty as non-transferrable under commercial use"),
+            ("reality_check", 44, "reality: winter battery range loss 22% requires 2 auxiliary reserve vans"),
+            ("assumption_verified", 59, "commercial EV charging tariff locked at $0.12/kWh off-peak with local utility"),
+        ],
+        "general": [
+            ("evidence_added", 80, "initial business case proposal — 5 evidence files ingested"),
+            ("assumption_verified", 85, "capital expenditure quote cross-checked against vendor agreement"),
+            ("reality_check", 70, "operating expenses reality: actual overhead $1,500/mo vs $200 budgeted"),
+            ("scenario_run", 60, "scenario: demand compression -15% — NPV margin drops"),
+            ("red_team", 50, "red team: Skeptic identified unhedged operational risk"),
+            ("reality_check", 45, "reality: inflation factor 4.5%/yr applied to recurring maintenance"),
+            ("assumption_verified", 55, "baseline ROI verified with 5-year operating horizon"),
+        ],
     }
-    for var, (status, note) in marks.items():
-        conn.execute("UPDATE assumptions SET status=?, note=? WHERE decision_id=? AND variable=?",
-                     (status, note, did, var))
-    # bills-derived verified assumptions (independent of vendor): consumption, cost, peak
-    claims = state_svc.list_claims(did)
-    bill_claims = [c for c in claims if c.get("evidence_filename") in
-                   ("School_Energy_Bills.pdf", "Electricity_Usage.xlsx", "Electricity_Usage.csv")]
-    extras = [
-        ("consumption", "Annual consumption 2024 (kWh)", 198150.0, "consumption", "198150"),
-        ("annual_cost", "Annual electricity cost 2024 ($)", 19022.0, "cost", "19022"),
-        ("peak_demand", "Peak demand (kW)", 132.0, "peak", "132"),
-    ]
-    for var, statement, value, _kw, needle in extras:
-        src = next((c["id"] for c in bill_claims if needle in c["text"].replace(",", "")), None)
-        if not any(a["variable"] == var for a in state_svc.list_assumptions(did)):
-            conn.execute(
-                """INSERT INTO assumptions (id,decision_id,statement,source_claim_id,variable,value,
-                   status,note,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
-                (new_id("asm"), did, statement, src, var, value, "verified" if src else "unverified",
-                 "verified against uploaded bills (independent source)" if src else "evidence gap",
-                 now(), now()))
-    conn.commit()
-    conn.close()
-    # seed narrative timeline (robustness history as recorded; live events continue from 62)
-    asm = {a["variable"]: a["id"] for a in state_svc.list_assumptions(did)}
+    
+    timeline_pts = domain_timelines.get(domain, domain_timelines["general"])
+    
     claims = state_svc.list_claims(did)
     conn = get_db()
     conn.execute("DELETE FROM timeline_events WHERE decision_id=?", (did,))
-    t = now() - len(DEMO_TIMELINE) * 120  # spread over the past minutes
-    prev = DEMO_TIMELINE[0][1]
-    for i, (etype, to_r, cause) in enumerate(DEMO_TIMELINE):
-        asm_id = None
-        if etype == "reality_check" and "maintenance" in cause:
-            asm_id = asm.get("maintenance")
-        elif etype == "reality_check":
-            asm_id = asm.get("dust_loss")
-        elif etype == "red_team":
-            asm_id = asm.get("years")
-        elif etype == "assumption_verified" and "net metering" in cause:
-            asm_id = asm.get("net_metering")
+    t = now() - len(timeline_pts) * 120
+    prev = timeline_pts[0][1]
+    for i, (etype, to_r, cause) in enumerate(timeline_pts):
         conn.execute(
             """INSERT INTO timeline_events (id,decision_id,ts,type,cause,from_robustness,
                to_robustness,source_id,assumption_id,meta_json) VALUES (?,?,?,?,?,?,?,?,?,?)""",
-            (new_id("evt"), did, t + i * 120, etype, cause, prev if i else 84, to_r,
-             claims[0]["evidence_id"] if claims else None, asm_id,
-             json.dumps({"seed": True, "demo_narrative": True})))
+            (new_id("evt"), did, t + i * 120, etype, cause, prev if i else 80, to_r,
+             claims[0]["evidence_id"] if claims else None, None,
+             json.dumps({"seed": True, "domain": domain})))
         prev = to_r
     conn.commit()
     conn.close()
-    return {"seeded": True, "files": 5, "timeline_points": [p[1] for p in DEMO_TIMELINE],
-            "note": "history seeded; current state recomputes live from here"}
+    return {"seeded": True, "domain": domain, "files": 5, "timeline_points": [p[1] for p in timeline_pts]}
 
 
 # ---------------- Red Team ----------------
@@ -483,6 +552,15 @@ async def chat(did: str, body: ChatBody):
         return await chat_handler.chat(did, body.message)
     except ValueError as e:
         raise HTTPException(404, str(e))
+
+
+@app.delete("/decisions/{did}/chat")
+def clear_chat(did: str):
+    conn = get_db()
+    conn.execute("DELETE FROM chat_messages WHERE decision_id=?", (did,))
+    conn.commit()
+    conn.close()
+    return {"cleared": True}
 
 
 # ---------------- Exports ----------------

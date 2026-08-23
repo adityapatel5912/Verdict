@@ -24,22 +24,28 @@ export default function SettingsModal({ onClose }: Props) {
   useEffect(() => { void load(); }, []);
 
   const save = async () => {
-    if (!apiKey.trim()) { setResult('Enter an API key'); return; }
+    const isLocal = provider === 'ollama' || (provider === 'custom' && (baseUrl.includes('localhost') || baseUrl.includes('127.0.0.1')));
+    const effectiveKey = apiKey.trim() || (isLocal ? 'ollama' : '');
+    if (!effectiveKey) { setResult('Enter an API key (or select Ollama for local zero-key mode)'); return; }
     setBusy(true);
     setResult(null);
     try {
       const custom_headers = headers.filter((h) => h.k.trim()).reduce<Record<string, string>>((acc, h) => {
         acc[h.k.trim()] = h.v; return acc;
       }, {});
+      const effectiveBaseUrl = provider === 'ollama'
+        ? (baseUrl.trim() || 'http://localhost:11434/v1')
+        : (provider === 'custom' ? baseUrl.trim() || undefined : undefined);
+
       const res = await api.saveKey(
-        provider, apiKey.trim(),
-        provider === 'custom' ? baseUrl.trim() || undefined : undefined,
+        provider, effectiveKey,
+        effectiveBaseUrl,
         model.trim() || undefined,
         Object.keys(custom_headers).length ? custom_headers : undefined,
       );
       setResult(res.test.is_valid
-        ? `✅ Valid — ${res.test.models?.length ?? 0} models visible. Stored ENCRYPTED (Fernet).`
-        : `⚠ Key saved encrypted but connection failed: ${res.test.error ?? 'invalid'} — will not be used.`);
+        ? `✅ Valid — ${res.test.models?.length ?? 0} models detected. ${isLocal ? '🔒 Runs 100% Locally (Zero Cloud Egress).' : 'Stored ENCRYPTED (Fernet).'}`
+        : `⚠ Connection test: ${res.test.error ?? 'not reachable'} — make sure the service is running.`);
       setApiKey('');
       await load();
     } catch (e) {
@@ -51,6 +57,7 @@ export default function SettingsModal({ onClose }: Props) {
 
   const del = async (id: string) => { await api.deleteKey(id); await load(); };
   const p = providers[provider];
+  const isLocalSelected = provider === 'ollama' || (provider === 'custom' && (baseUrl.includes('localhost') || baseUrl.includes('127.0.0.1')));
 
   return (
     <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-2 sm:p-4" onClick={onClose}>
@@ -60,12 +67,12 @@ export default function SettingsModal({ onClose }: Props) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-base sm:text-lg font-bold" style={{ color: '#B8860B' }}>⚙ LLM Provider Settings (BYOK)</h2>
+          <h2 className="text-base sm:text-lg font-bold" style={{ color: '#B8860B' }}>⚙ LLM Provider Settings (BYOK & Local LLMs)</h2>
           <button className="text-[#6B7280] hover:text-[#1A1A1A]" onClick={onClose}>✕</button>
         </div>
         <p className="text-[11px] text-[#6B7280] mt-1">
-          Precedence: your encrypted key &gt; server env key &gt; free fallback. Keys encrypted at rest with
-          Fernet (cryptography), decrypted in memory only, never logged, never returned in plain.
+          Precedence: your encrypted key &gt; server env key &gt; free fallback. All calculations and decision trees run on your local CPU.
+          When using <strong>Ollama Local</strong>, extraction data <strong>never leaves your machine</strong>.
         </p>
 
         {/* provider status */}
@@ -87,7 +94,12 @@ export default function SettingsModal({ onClose }: Props) {
 
         {/* add key */}
         <div className="border border-[#F3E8C0] rounded-lg p-3 mt-3 bg-[#FFFEF9]">
-          <h3 className="text-xs font-bold text-[#B8860B]">ADD / REPLACE KEY</h3>
+          <div className="flex items-center justify-between flex-wrap gap-1">
+            <h3 className="text-xs font-bold text-[#B8860B]">ADD / CONFIGURE PROVIDER</h3>
+            {isLocalSelected && (
+              <span className="chip chip-green text-[10px]">🔒 100% Local (Zero Cloud Egress)</span>
+            )}
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
             <label className="text-[11px] flex flex-col gap-1">
               Provider
@@ -104,21 +116,22 @@ export default function SettingsModal({ onClose }: Props) {
               </select>
             </label>
             <label className="text-[11px] flex flex-col gap-1">
-              API Key (password, never shown again)
+              API Key {provider === 'ollama' ? '(optional for local Ollama)' : '(never shown again)'}
               <input type="password" className="border border-[#F3E8C0] rounded-lg px-2 py-1.5 text-xs"
-                     value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="sk-… / gsk_… / nvapi-… / your-key" />
+                     value={apiKey} onChange={(e) => setApiKey(e.target.value)}
+                     placeholder={provider === 'ollama' ? 'Not required for local Ollama' : 'sk-… / gsk_… / nvapi-…'} />
             </label>
             <label className="text-[11px] flex flex-col gap-1 sm:col-span-2">
               Base URL (OpenAI-compatible)
               <input className="border border-[#F3E8C0] rounded-lg px-2 py-1.5 text-xs font-mono"
                      value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)}
-                     placeholder={providers[provider]?.base_url || 'https://api.openai.com/v1'} />
+                     placeholder={providers[provider]?.base_url || 'http://localhost:11434/v1'} />
             </label>
             <label className="text-[11px] flex flex-col gap-1 sm:col-span-2">
               Model {p?.models?.length ? '(suggestions below)' : ''}
               <input className="border border-[#F3E8C0] rounded-lg px-2 py-1.5 text-xs font-mono"
                      value={model} onChange={(e) => setModel(e.target.value)}
-                     placeholder={p?.default_model || 'gpt-4o-mini / llama3.2'} />
+                     placeholder={p?.default_model || (provider === 'ollama' ? 'llama3.2:3b / mistral:7b' : 'gpt-4o-mini')} />
             </label>
           </div>
           {p?.models?.length ? (

@@ -1,0 +1,13 @@
+Month,Year,Total Sales (Rs),Credit Sales (Rs),Cash Sales (Rs),No. of Customers (approx),Remarks
+January,2026,192000,28800.0,163200.0,520,Regular month
+February,2026,178500,26775.0,151725.0,485,Slow - exams
+March,2026,201000,30150.0,170850.0,545,Holi stock sold
+April,2026,218000,32700.0,185300.0,590,Summer - cold drinks high
+May,2026,232000,34800.0,197200.0,625,Good month
+June,2026,205000,30750.0,174250.0,555,Monsoon slow
+July,2026,212000,31800.0,180200.0,575,Rakhi stock
+August,2026,225000,33750.0,191250.0,610,Normal
+September,2026,242000,36300.0,205700.0,655,Navratri preparation
+October,2026,268000,40200.0,227800.0,720,Diwali stock coming
+November,2026,282000,42300.0,239700.0,760,Diwali sale - best month
+December,2026,305000,45750.0,259250.0,820,Year end - high sale

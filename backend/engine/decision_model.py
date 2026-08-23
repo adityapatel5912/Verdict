@@ -33,6 +33,8 @@ def detect_domain(question: str, inputs: dict | None = None, claims: list | None
     if claims:
         text_corpus += " " + " ".join(c.get("text", "").lower() for c in claims[:15])
 
+    formula_template = "Effective Benefit = Base Volume × (1 − Risk); Annual Net Saving = Benefit × Value − Overhead"
+
     if any(w in text_corpus for w in ("solar", "pv", "kwh", "guvnl", "inverter", "irradiance", "metering", "panel")):
         domain = "solar"
         title = "Solar Capital Expenditure Model"
@@ -45,6 +47,7 @@ def detect_domain(question: str, inputs: dict | None = None, claims: list | None
             "years": {"label": "System Lifespan", "unit": "years", "fmt": "years"},
             "discount": {"label": "Discount Rate (NPV)", "unit": "%", "fmt": "pct"},
         }
+        formula_template = "Effective Yield = Annual Yield × (1 − Dust Loss); Annual Saving = Effective Yield × Rate − Maintenance; Payback = Install Cost / Saving"
     elif any(w in text_corpus for w in ("loan", "kirana", "shop", "emi", "tenure", "interest", "expansion", "cogs", "retail")):
         domain = "business_loan"
         title = "Verdict : Business Loan Lab"

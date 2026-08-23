@@ -142,12 +142,25 @@ export default function TimelineChart({ events, assumptions, pageConfig, onFocus
 
   const exportPng = async () => {
     if (!chartRef.current) return;
-    const canvas = await html2canvas(chartRef.current, { backgroundColor: '#FFFEF9' });
-    const a = document.createElement('a');
-    a.href = canvas.toDataURL('image/png');
-    a.download = 'verdict-timeline.png';
-    a.click();
     setExportOpen(false);
+    // Give DOM a frame to unmount the popup menu so it does not appear in the screenshot
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    try {
+      const canvas = await html2canvas(chartRef.current, {
+        backgroundColor: '#FFFEF9',
+        scale: 2, // Sharp 2x high-DPI retina capture
+        useCORS: true,
+        logging: false,
+      });
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = `verdict-timeline-${Date.now()}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch (err) {
+      console.error('Failed to export timeline PNG:', err);
+    }
   };
 
   const exportJson = () => {
@@ -155,7 +168,9 @@ export default function TimelineChart({ events, assumptions, pageConfig, onFocus
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'verdict-timeline.json';
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
     setExportOpen(false);
   };
 
@@ -163,7 +178,11 @@ export default function TimelineChart({ events, assumptions, pageConfig, onFocus
     ? assumptions.find((a) => a.id === active.assumption_id) ?? null
     : null;
 
-  const headerTitle = pageConfig?.timeline_label || 'CONFIDENCE TIMELINE — Robustness with cause';
+  const rawTitle = pageConfig?.timeline_label || '';
+  const headerTitle =
+    rawTitle && !rawTitle.toLowerCase().includes('unavailable') && !rawTitle.toLowerCase().includes('none')
+      ? rawTitle
+      : 'CONFIDENCE TIMELINE — Robustness with cause';
 
   return (
     <div className="card p-4" style={{ minHeight: 300 + 32 }} ref={chartRef}>
@@ -191,13 +210,35 @@ export default function TimelineChart({ events, assumptions, pageConfig, onFocus
           <button className="btn-gold text-[11px] px-2 py-1" onClick={focusFalls}>◎ Focus on Falls</button>
           <button className="btn-outline text-[11px] px-2 py-1" onClick={() => setWindowRange(null)}>Reset Zoom</button>
           <div className="relative">
-            <button className="btn-outline text-[11px] px-2 py-1" onClick={() => setExportOpen(!exportOpen)}>⬇ Export</button>
+            <button
+              className="btn-outline text-[11px] px-2.5 py-1 flex items-center gap-1 font-semibold"
+              onClick={() => setExportOpen(!exportOpen)}
+            >
+              <span>⬇ Export</span>
+              <span className="text-[9px]">▾</span>
+            </button>
             {exportOpen && (
-              <div className="absolute right-0 top-8 z-30 bg-white rounded-lg shadow-lg p-1 flex flex-col"
-                   style={{ border: '1px solid #F3E8C0' }}>
-                <button className="text-[11px] px-3 py-1.5 text-left hover:bg-[#FFFEF9]" onClick={() => void exportPng()}>PNG (html2canvas)</button>
-                <button className="text-[11px] px-3 py-1.5 text-left hover:bg-[#FFFEF9]" onClick={exportJson}>JSON (events)</button>
-                <button className="text-[11px] px-3 py-1.5 text-left hover:bg-[#FFFEF9]" onClick={() => { setStory(true); setExportOpen(false); }}>MP4 (record Story)</button>
+              <div
+                className="absolute right-0 top-8 z-50 bg-white rounded-lg shadow-xl p-1 flex flex-col min-w-[155px] border border-[#B8860B]/40"
+              >
+                <button
+                  className="text-[11px] px-3 py-1.5 text-left font-medium text-[#1A1A1A] hover:bg-[#FEF3C7] rounded flex items-center gap-1.5"
+                  onClick={() => void exportPng()}
+                >
+                  <span>🖼️</span> PNG Image (High-Res)
+                </button>
+                <button
+                  className="text-[11px] px-3 py-1.5 text-left font-medium text-[#1A1A1A] hover:bg-[#FEF3C7] rounded flex items-center gap-1.5"
+                  onClick={exportJson}
+                >
+                  <span>📄</span> JSON (Events)
+                </button>
+                <button
+                  className="text-[11px] px-3 py-1.5 text-left font-medium text-[#1A1A1A] hover:bg-[#FEF3C7] rounded flex items-center gap-1.5"
+                  onClick={() => { setStory(true); setExportOpen(false); }}
+                >
+                  <span>🎬</span> MP4 (Story Mode)
+                </button>
               </div>
             )}
           </div>

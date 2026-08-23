@@ -86,6 +86,22 @@ async def classify_decision(decision_id: str) -> dict:
         log_warning("classifier", f"Free LLM classification fallback: {e}")
         result = heuristic_classification(question, st)
 
+    if not isinstance(result, dict) or not result.get("page_config"):
+        result = heuristic_classification(question, st)
+    else:
+        t = str(result.get("title", "")).strip()
+        if not t or "unavailable" in t.lower() or "none" in t.lower() or "null" in t.lower():
+            fallback = heuristic_classification(question, st)
+            result["title"] = fallback["title"]
+            result["decision_type"] = fallback["decision_type"]
+        
+        pc = result.get("page_config", {})
+        tl = str(pc.get("timeline_label", "")).strip()
+        if not tl or "unavailable" in tl.lower() or "none" in tl.lower() or "null" in tl.lower():
+            clean_name = result["title"].replace("Verdict : ", "").replace("Verdict: ", "")
+            pc["timeline_label"] = f"Confidence Timeline — {clean_name}"
+            pc["title"] = result["title"]
+
     result["_free_llm"] = free_model_used
     CLASSIFY_CACHE[cache_key] = (time.time(), result)
     return result

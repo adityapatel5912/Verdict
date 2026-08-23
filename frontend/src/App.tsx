@@ -163,14 +163,73 @@ export default function App() {
   };
 
   const newDecision = async () => {
-    const question = window.prompt('Enter decision question (e.g. "Should Balasar Primary School install solar?" or "Should we purchase the fleet EVs?"):', 'Should we proceed with this investment?');
-    if (!question) return;
+    const templates = [
+      'Should Balasar Primary School install solar?',
+      'Should Ramesh Patel take a Rs 10 Lakh Bank Loan for Kirana Shop Expansion?',
+      'Should Acme Corp migrate infrastructure to AWS Cloud?',
+      'Should City Logistics replace 20 diesel delivery vans with Electric Vehicles?',
+    ];
+    const pick = window.prompt(
+      'Enter decision question, or pick a number:\n1. Solar Capex\n2. Kirana / MSME Loan\n3. Cloud Migration\n4. Fleet EVs\n\nOr type your own question:',
+      'Should we proceed with this investment?'
+    );
+    if (!pick) return;
+    let question = pick.trim();
+    if (question === '1') question = templates[0];
+    else if (question === '2') question = templates[1];
+    else if (question === '3') question = templates[2];
+    else if (question === '4') question = templates[3];
+
     setBusy('Creating decision…');
     try {
       const created = await api.createDecision(question);
       setDid(created.decision_id);
       setDecisions(await api.listDecisions());
       await refresh(created.decision_id);
+    } catch (e) {
+      setError(String((e as Error).message));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const deleteCurrentDecision = async () => {
+    if (!did) return;
+    if (decisions.length <= 1) {
+      if (!window.confirm('Delete this decision and reset to a clean demo?')) return;
+    } else {
+      if (!window.confirm('Are you sure you want to delete this decision?')) return;
+    }
+    setBusy('Deleting decision…');
+    try {
+      await api.deleteDecision(did);
+      const remaining = await api.listDecisions();
+      setDecisions(remaining);
+      if (remaining.length > 0) {
+        setDid(remaining[0].id);
+        await refresh(remaining[0].id);
+      } else {
+        const created = await api.createDecision('Should Balasar Primary School install solar?');
+        setDid(created.decision_id);
+        setDecisions(await api.listDecisions());
+        await refresh(created.decision_id);
+      }
+    } catch (e) {
+      setError(String((e as Error).message));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const resetWorkspace = async () => {
+    if (!window.confirm('Reset workspace to a fresh clean state? All old test decisions will be cleared.')) return;
+    setBusy('Resetting workspace…');
+    try {
+      const res = await api.resetDecisions();
+      const list = await api.listDecisions();
+      setDecisions(list);
+      setDid(res.decision_id);
+      await refresh(res.decision_id);
     } catch (e) {
       setError(String((e as Error).message));
     } finally {
@@ -251,7 +310,7 @@ export default function App() {
             </button>
             <Notifications onJump={(eventId) => setJumpToEventId(eventId)} />
             <img
-              src="/Logo.png"
+              src="/verdict_logo_gold.png"
               alt="Verdict logo"
               className="hidden sm:block object-contain"
               style={{ width: 80, height: 80 }}
@@ -260,19 +319,35 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2 mt-3 flex-wrap">
-          <select
-            className="text-xs sm:text-sm border border-[#F3E8C0] rounded-lg px-2 py-1.5 bg-white max-w-full sm:max-w-xs"
-            value={did || ''}
-            onChange={(e) => { setDid(e.target.value); void refresh(e.target.value); }}
-          >
-            {decisions.map((d) => (
-              <option key={d.id} value={d.id}>{d.question.slice(0, 45)} · {d.id.slice(0, 8)}</option>
-            ))}
-          </select>
-          <button className="btn-gold text-xs px-2.5 sm:px-3 py-1.5" onClick={loadDemo}>
+          <div className="flex items-center gap-1">
+            <select
+              className="text-xs sm:text-sm border border-[#F3E8C0] rounded-lg px-2 py-1.5 bg-white max-w-full sm:max-w-xs font-medium"
+              value={did || ''}
+              onChange={(e) => { setDid(e.target.value); void refresh(e.target.value); }}
+            >
+              {decisions.map((d) => (
+                <option key={d.id} value={d.id}>{d.question.slice(0, 45)} · {d.id.slice(0, 8)}</option>
+              ))}
+            </select>
+            {decisions.length > 0 && (
+              <button
+                className="btn-outline text-xs px-2 py-1.5 text-red-600 hover:bg-red-50 hover:border-red-300"
+                title="Delete current decision"
+                onClick={() => void deleteCurrentDecision()}
+              >
+                🗑
+              </button>
+            )}
+          </div>
+          <button className="btn-gold text-xs px-2.5 sm:px-3 py-1.5" onClick={loadDemo} title="Populate realistic demo data for this decision">
             ⚡ Load Demo
           </button>
-          <button className="btn-outline text-xs px-2.5 sm:px-3 py-1.5" onClick={newDecision}>+ New Decision</button>
+          <button className="btn-outline text-xs px-2.5 sm:px-3 py-1.5" onClick={newDecision}>
+            + New Decision
+          </button>
+          <button className="btn-outline text-xs px-2.5 sm:px-3 py-1.5 text-[#6B7280] hover:text-black" onClick={resetWorkspace} title="Reset all decisions to a clean slate">
+            🧹 Reset
+          </button>
           <button className="btn-outline text-xs px-2.5 sm:px-3 py-1.5" onClick={() => setSettingsOpen(true)}>
             ⚙ Settings
           </button>

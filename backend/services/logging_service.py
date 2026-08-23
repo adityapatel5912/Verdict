@@ -69,6 +69,7 @@ def record_log(
 
     # Persist to SQLite
     details_str = json.dumps(details) if details else None
+    conn = None
     try:
         conn = get_db()
         conn.execute(
@@ -81,9 +82,14 @@ def record_log(
             )
         )
         conn.commit()
-        conn.close()
     except Exception as e:
         logger.error(f"Failed to persist log to SQLite: {e}")
+    finally:
+        if conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
     return {
         "id": log_id,

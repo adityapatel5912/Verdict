@@ -41,9 +41,9 @@ export default function ShareAudit({ decisionId, onClose, onError }: Props) {
   const link = share ? `${window.location.origin}${share.link}` : '';
 
   return (
-    <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50" onClick={onClose}>
+    <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-2 sm:p-4" onClick={onClose}>
       <div
-        className="bg-white p-5 w-full mx-4"
+        className="bg-white p-4 sm:p-5 w-full max-h-[92vh] overflow-y-auto"
         style={{ maxWidth: 600, border: '1px solid #F3E8C0', borderRadius: 12, boxShadow: '0 8px 24px rgba(184,134,11,0.15)' }}
         onClick={(e) => e.stopPropagation()}
       >

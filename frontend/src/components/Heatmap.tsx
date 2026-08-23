@@ -103,44 +103,46 @@ export default function Heatmap({ did, onRunScenario, onError }: Props) {
 
       {result && (
         <div className="flex gap-4 mt-4 flex-wrap">
-          <div className="relative" style={{ width: result.xn * CELL, height: result.yn * CELL }}>
-            {result.cells.map((c) => {
-              const isCurrent = currentCell?.xi === c.xi && currentCell?.yi === c.yi;
-              return (
+          <div className="overflow-x-auto scroll-gold pb-2 max-w-full">
+            <div className="relative" style={{ width: result.xn * CELL, height: result.yn * CELL, minWidth: result.xn * CELL }}>
+              {result.cells.map((c) => {
+                const isCurrent = currentCell?.xi === c.xi && currentCell?.yi === c.yi;
+                return (
+                  <div
+                    key={`${c.xi}-${c.yi}`}
+                    onMouseEnter={(e) => setHover({ cell: c, px: e.clientX, py: e.clientY })}
+                    onMouseLeave={() => setHover(null)}
+                    onClick={() => setClicked(c)}
+                    style={{
+                      position: 'absolute',
+                      left: c.xi * CELL, top: (result.yn - 1 - c.yi) * CELL,
+                      width: CELL, height: CELL,
+                      background: c.decision === 'YES' ? yesColor(c.payback) : noColor(c.npv),
+                      border: '1px solid #F3E8C0',
+                      cursor: 'pointer',
+                      ...(isCurrent
+                        ? { border: '3px solid #FFD700', boxShadow: '0 0 8px rgba(255,215,0,0.5)', zIndex: 2 }
+                        : {}),
+                    }}
+                    title={`${fmt(c.x)} / ${fmtY(c.y)}: ${c.decision}`}
+                  />
+                );
+              })}
+              {/* threshold gold dashed — boundary cells between YES/NO per row */}
+              {result.threshold.map((t) => (
                 <div
-                  key={`${c.xi}-${c.yi}`}
-                  onMouseEnter={(e) => setHover({ cell: c, px: e.clientX, py: e.clientY })}
-                  onMouseLeave={() => setHover(null)}
-                  onClick={() => setClicked(c)}
+                  key={`t-${t.yi}`}
                   style={{
                     position: 'absolute',
-                    left: c.xi * CELL, top: (result.yn - 1 - c.yi) * CELL,
-                    width: CELL, height: CELL,
-                    background: c.decision === 'YES' ? yesColor(c.payback) : noColor(c.npv),
-                    border: '1px solid #F3E8C0',
-                    cursor: 'pointer',
-                    ...(isCurrent
-                      ? { border: '3px solid #FFD700', boxShadow: '0 0 8px rgba(255,215,0,0.5)', zIndex: 2 }
-                      : {}),
+                    left: 0, right: 0,
+                    top: (result.yn - 1 - t.yi) * CELL + CELL / 2,
+                    borderTop: '2px dashed #B8860B',
+                    width: ((t.xi ?? result.xn - 1) + 1) * CELL,
+                    pointerEvents: 'none',
                   }}
-                  title={`${fmt(c.x)} / ${fmtY(c.y)}: ${c.decision}`}
                 />
-              );
-            })}
-            {/* threshold gold dashed — boundary cells between YES/NO per row */}
-            {result.threshold.map((t) => (
-              <div
-                key={`t-${t.yi}`}
-                style={{
-                  position: 'absolute',
-                  left: 0, right: 0,
-                  top: (result.yn - 1 - t.yi) * CELL + CELL / 2,
-                  borderTop: '2px dashed #B8860B',
-                  width: ((t.xi ?? result.xn - 1) + 1) * CELL,
-                  pointerEvents: 'none',
-                }}
-              />
-            ))}
+              ))}
+            </div>
           </div>
 
           {/* axes labels + legend */}

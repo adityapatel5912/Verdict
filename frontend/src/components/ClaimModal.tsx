@@ -18,8 +18,12 @@ export default function ClaimModal({ claim, assumption, state, onClose }: Props)
   const others = a ? (state?.assumptions.filter((x) => x.id === a.id) ?? []) : [];
 
   return (
-    <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50" onClick={onClose}>
-      <div className="card p-5 max-w-lg w-full mx-4" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-2 sm:p-4" onClick={onClose}>
+      <div
+        className="bg-white p-4 sm:p-5 max-w-lg w-full max-h-[92vh] overflow-y-auto"
+        style={{ border: '1px solid #F3E8C0', borderRadius: 12, boxShadow: '0 8px 24px rgba(184,134,11,0.15)' }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-[#B8860B]">PROVENANCE</h3>
           <button className="text-[#6B7280] hover:text-[#1A1A1A]" onClick={onClose}>✕</button>

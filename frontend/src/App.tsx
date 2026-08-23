@@ -38,6 +38,7 @@ export default function App() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
   const [focus, setFocus] = useState<FocusTarget>({});
   const [highlightEvidence, setHighlightEvidence] = useState<string | null>(null);
   const [rcAssumption, setRcAssumption] = useState<Assumption | null>(null);
@@ -145,7 +146,7 @@ export default function App() {
   };
 
   const focusClaim = (claim: Claim | null) => {
-    setFocus({ claim });
+    setFocus({ claim: claim ?? undefined });
     if (claim) setHighlightEvidence(claim.evidence_id);
   };
 
@@ -169,52 +170,62 @@ export default function App() {
 
   return (
     <div className="min-h-full flex flex-col" style={{ background: 'var(--cream)' }}>
-      {/* HEADER — logo absolute top-right 80px, bell beside it */}
-      <header className="relative bg-white border-b border-[#F3E8C0] px-6 py-4">
-        <img
-          src="/verdict_logo_gold.png"
-          alt="VERDICT logo"
-          className="absolute object-contain"
-          style={{ top: 16, right: 60, width: 80, height: 80 }}
-        />
-        <div className="absolute" style={{ top: 18, right: 14 }}>
-          <Notifications onJump={(eventId) => setJumpToEventId(eventId)} />
+      {/* HEADER — responsive logo, bell, mobile history drawer */}
+      <header className="relative bg-white border-b border-[#F3E8C0] px-3 sm:px-6 py-3 sm:py-4">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex-1 pr-2 sm:pr-24">
+            <h1 className="text-xl sm:text-2xl font-bold" style={{ color: 'var(--gold)' }}>
+              VERDICT <span className="text-[#1A1A1A] font-medium">decision lab</span>
+            </h1>
+            <p className="text-xs sm:text-sm text-[#6B7280] mt-0.5">
+              Don't just make a decision. See if it survives reality.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              className="btn-outline text-xs px-2.5 py-1 lg:hidden"
+              onClick={() => setHistoryDrawerOpen(true)}
+              title="Open past decisions"
+            >
+              📜 History
+            </button>
+            <Notifications onJump={(eventId) => setJumpToEventId(eventId)} />
+            <img
+              src="/verdict_logo_gold.png"
+              alt="VERDICT logo"
+              className="hidden sm:block object-contain"
+              style={{ width: 64, height: 64 }}
+            />
+          </div>
         </div>
-        <div className="pr-28">
-          <h1 className="text-2xl font-bold" style={{ color: 'var(--gold)' }}>
-            VERDICT <span className="text-[#1A1A1A] font-medium">decision lab</span>
-          </h1>
-          <p className="text-sm text-[#6B7280] mt-0.5">
-            Don't just make a decision. See if it survives reality.
-          </p>
-        </div>
+
         <div className="flex items-center gap-2 mt-3 flex-wrap">
           <select
-            className="text-sm border border-[#F3E8C0] rounded-lg px-2 py-1.5 bg-white"
+            className="text-xs sm:text-sm border border-[#F3E8C0] rounded-lg px-2 py-1.5 bg-white max-w-full sm:max-w-xs"
             value={did || ''}
             onChange={(e) => { setDid(e.target.value); void refresh(e.target.value); }}
           >
             {decisions.map((d) => (
-              <option key={d.id} value={d.id}>{d.question.slice(0, 50)} · {d.id.slice(0, 10)}</option>
+              <option key={d.id} value={d.id}>{d.question.slice(0, 45)} · {d.id.slice(0, 8)}</option>
             ))}
           </select>
-          <button className="btn-gold text-xs px-3 py-1.5" onClick={loadDemo}>
-            Load Demo: School Solar
+          <button className="btn-gold text-xs px-2.5 sm:px-3 py-1.5" onClick={loadDemo}>
+            Load Demo
           </button>
-          <button className="btn-outline text-xs px-3 py-1.5" onClick={newDecision}>+ New Decision</button>
-          <button className="btn-outline text-xs px-3 py-1.5" onClick={() => setSettingsOpen(true)}>
-            ⚙ Settings / BYOK
+          <button className="btn-outline text-xs px-2.5 sm:px-3 py-1.5" onClick={newDecision}>+ New Decision</button>
+          <button className="btn-outline text-xs px-2.5 sm:px-3 py-1.5" onClick={() => setSettingsOpen(true)}>
+            ⚙ Settings
           </button>
-          <button className="btn-gold text-xs px-3 py-1.5" onClick={() => setShareOpen(true)}>
+          <button className="btn-gold text-xs px-2.5 sm:px-3 py-1.5" onClick={() => setShareOpen(true)}>
             🔗 Share Audit
           </button>
-          <div className="flex items-center gap-1.5 ml-auto pr-28">
-            <span className="text-xs text-[#6B7280] font-semibold">EXPORT:</span>
+          <div className="flex items-center gap-1.5 sm:ml-auto flex-wrap">
+            <span className="text-[11px] sm:text-xs text-[#6B7280] font-semibold">EXPORT:</span>
             {(['pdf', 'xlsx', 'md', 'csv'] as const).map((fmt) => (
               <a
                 key={fmt}
                 href={did ? api.exportUrl(did, fmt) : '#'}
-                className="chip hover:brightness-95 uppercase"
+                className="chip hover:brightness-95 uppercase text-[10px] sm:text-xs"
                 download
               >
                 {fmt}
@@ -225,34 +236,70 @@ export default function App() {
       </header>
 
       {busy && (
-        <div className="mx-6 mt-3 text-sm font-semibold text-[#B8860B] bg-[#FEF3C7] border border-[#F3E8C0] rounded-lg px-4 py-2">
+        <div className="mx-3 sm:mx-6 mt-3 text-xs sm:text-sm font-semibold text-[#B8860B] bg-[#FEF3C7] border border-[#F3E8C0] rounded-lg px-3 py-2">
           ⏳ {busy}
         </div>
       )}
       {error && (
-        <div className="mx-6 mt-3 text-sm text-[#DC2626] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-4 py-2">
+        <div className="mx-3 sm:mx-6 mt-3 text-xs sm:text-sm text-[#DC2626] bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-3 py-2">
           ⚠ {error}
         </div>
       )}
 
-      <div className="flex-1 flex" style={{ minHeight: 0 }}>
+      {/* Mobile History Drawer */}
+      {historyDrawerOpen && did && (
+        <div className="fixed inset-0 bg-black/40 z-50 lg:hidden flex" onClick={() => setHistoryDrawerOpen(false)}>
+          <div
+            className="w-[300px] max-w-[85vw] bg-white h-full shadow-2xl flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-3 border-b border-[#F3E8C0] flex items-center justify-between">
+              <h3 className="font-bold text-[#B8860B]">Past Decisions</h3>
+              <button
+                className="text-gray-500 font-bold px-2 py-1 text-sm hover:text-black"
+                onClick={() => setHistoryDrawerOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto">
+              <DecisionHistory
+                decisionId={did}
+                onJumpToHistory={(h: HistoryEntry) => {
+                  setHistoryDrawerOpen(false);
+                  void api.historyGet(h.id).then((full) => {
+                    if (full?.timeline_events?.length) {
+                      setJumpToEventId(full.timeline_events[full.timeline_events.length - 1].id);
+                    }
+                  }).catch(() => undefined);
+                }}
+                onError={setError}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="flex-1 flex overflow-hidden" style={{ minHeight: 0 }}>
         {state && did && (
           <>
-            {/* LEFT — Decision History sidebar 280px */}
-            <DecisionHistory
-              decisionId={did}
-              onJumpToHistory={(h: HistoryEntry) => {
-                void api.historyGet(h.id).then((full) => {
-                  if (full?.timeline_events?.length) {
-                    setJumpToEventId(full.timeline_events[full.timeline_events.length - 1].id);
-                  }
-                }).catch(() => undefined);
-              }}
-              onError={setError}
-            />
+            {/* Desktop Left Sidebar — hidden on mobile */}
+            <div className="hidden lg:block h-full shrink-0">
+              <DecisionHistory
+                decisionId={did}
+                onJumpToHistory={(h: HistoryEntry) => {
+                  void api.historyGet(h.id).then((full) => {
+                    if (full?.timeline_events?.length) {
+                      setJumpToEventId(full.timeline_events[full.timeline_events.length - 1].id);
+                    }
+                  }).catch(() => undefined);
+                }}
+                onError={setError}
+              />
+            </div>
 
-            {/* MAIN */}
-            <main className="flex-1 p-4 grid grid-cols-12 gap-4 max-w-[1600px] mx-auto overflow-y-auto scroll-gold"
+            {/* MAIN — responsive grid */}
+            <main className="flex-1 p-2 sm:p-4 grid grid-cols-12 gap-3 sm:gap-4 max-w-[1600px] mx-auto overflow-y-auto scroll-gold"
                   style={{ minWidth: 0 }}>
               {/* Sources */}
               <section className="col-span-12 lg:col-span-3 flex flex-col gap-4">

@@ -53,10 +53,14 @@ export default function SettingsModal({ onClose }: Props) {
   const p = providers[provider];
 
   return (
-    <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50" onClick={onClose}>
-      <div className="card p-5 max-w-xl w-full mx-4 max-h-[85vh] overflow-y-auto scroll-gold" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-2 sm:p-4" onClick={onClose}>
+      <div
+        className="bg-white p-4 sm:p-5 w-full max-w-xl max-h-[92vh] overflow-y-auto"
+        style={{ border: '1px solid #F3E8C0', borderRadius: 12, boxShadow: '0 8px 24px rgba(184,134,11,0.15)' }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between">
-          <h2 className="font-bold text-[#B8860B]">⚙ SETTINGS — BYOK LLM Providers</h2>
+          <h2 className="text-base sm:text-lg font-bold" style={{ color: '#B8860B' }}>⚙ LLM Provider Settings (BYOK)</h2>
           <button className="text-[#6B7280] hover:text-[#1A1A1A]" onClick={onClose}>✕</button>
         </div>
         <p className="text-[11px] text-[#6B7280] mt-1">
@@ -65,7 +69,7 @@ export default function SettingsModal({ onClose }: Props) {
         </p>
 
         {/* provider status */}
-        <div className="grid grid-cols-2 gap-2 mt-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
           {Object.entries(providers).map(([pid, ps]) => (
             <div key={pid} className={`border rounded-lg p-2 text-xs ${ps.available ? 'border-[#F3E8C0] bg-[#FFFEF9]' : 'border-[#FECACA] bg-[#FEF2F2]'}`}>
               <div className="flex items-center justify-between">
@@ -84,7 +88,7 @@ export default function SettingsModal({ onClose }: Props) {
         {/* add key */}
         <div className="border border-[#F3E8C0] rounded-lg p-3 mt-3 bg-[#FFFEF9]">
           <h3 className="text-xs font-bold text-[#B8860B]">ADD / REPLACE KEY</h3>
-          <div className="grid grid-cols-2 gap-2 mt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
             <label className="text-[11px] flex flex-col gap-1">
               Provider
               <select

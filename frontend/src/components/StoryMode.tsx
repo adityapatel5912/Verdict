@@ -73,19 +73,19 @@ export default function StoryMode({ events, onClose }: Props) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={onClose}>
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-2 sm:p-4" onClick={onClose}>
       <div
-        className="bg-white w-full flex flex-col"
-        style={{ width: '90vw', height: '80vh', border: '1px solid #F3E8C0', borderRadius: 12 }}
+        className="bg-white w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden"
+        style={{ border: '1px solid #F3E8C0', borderRadius: 12 }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: '1px solid #F3E8C0' }}>
-          <h3 className="text-xl font-semibold" style={{ color: '#B8860B' }}>Story Mode: How Confidence Fell</h3>
+        <div className="flex items-center justify-between px-4 sm:px-5 py-2.5 sm:py-3" style={{ borderBottom: '1px solid #F3E8C0' }}>
+          <h3 className="text-lg sm:text-xl font-semibold" style={{ color: '#B8860B' }}>Story Mode: How Confidence Fell</h3>
           <button className="text-[#B8860B] hover:text-[#1A1A1A] text-lg" onClick={onClose}>✕</button>
         </div>
 
-        <div className="flex-1 p-5 flex flex-col gap-3 overflow-hidden">
-          <div id="story-chart" style={{ width: '100%', height: 400 }}>
+        <div className="flex-1 p-3 sm:p-5 flex flex-col gap-3 overflow-y-auto">
+          <div id="story-chart" className="w-full h-52 sm:h-72 md:h-80 min-h-[200px]">
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={data} margin={{ top: 10, right: 24, left: -10, bottom: 4 }}>
                 <XAxis dataKey="name" tick={{ fontSize: 11, fill: '#6B7280' }} stroke="#F3E8C0" />
@@ -125,7 +125,7 @@ export default function StoryMode({ events, onClose }: Props) {
         </div>
 
         {/* controls */}
-        <div className="flex items-center justify-center gap-2 px-5 py-3" style={{ borderTop: '1px solid #F3E8C0' }}>
+        <div className="flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2.5 sm:py-3 flex-wrap" style={{ borderTop: '1px solid #F3E8C0' }}>
           <button className="btn-outline text-xs px-3 py-1.5" onClick={() => setStep((s) => Math.max(0, s - 1))}>◀ Prev</button>
           <button className="btn-gold text-xs px-4 py-1.5" onClick={() => setPlaying(!playing)}>
             {playing ? '⏸ Pause' : '▶ Play'}

@@ -44,8 +44,7 @@ export default function DecisionHistory({ decisionId, onJumpToHistory, onError }
 
   return (
     <aside
-      className="flex flex-col gap-2 p-3 overflow-y-auto scroll-gold"
-      style={{ width: 280, minWidth: 280, borderRight: '1px solid #F3E8C0', background: '#FFFEF9', height: '100%' }}
+      className="flex flex-col gap-2 p-3 overflow-y-auto scroll-gold w-full lg:w-[280px] lg:min-w-[280px] lg:border-r border-[#F3E8C0] bg-[#FFFEF9] h-full"
     >
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold" style={{ color: '#B8860B' }}>Past Decisions</h2>

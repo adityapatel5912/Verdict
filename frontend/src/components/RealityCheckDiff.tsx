@@ -85,14 +85,14 @@ const unitOf = (v: string | null) =>
   ];
 
   return (
-    <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50" onClick={onClose}>
+    <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-2 sm:p-4" onClick={onClose}>
       <div
-        className="bg-white p-5 w-full mx-4"
+        className="bg-white p-4 sm:p-5 w-full max-h-[92vh] overflow-y-auto"
         style={{ maxWidth: 700, border: '1px solid #F3E8C0', borderRadius: 12, boxShadow: '0 8px 24px rgba(184,134,11,0.15)' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
-          <h3 className="text-xl font-semibold" style={{ color: '#B8860B' }}>Reality Check: What Changed?</h3>
+          <h3 className="text-lg sm:text-xl font-semibold" style={{ color: '#B8860B' }}>Reality Check: What Changed?</h3>
           <button className="text-[#B8860B] hover:text-[#1A1A1A] text-lg" onClick={onClose}>✕</button>
         </div>
         <p className="text-xs text-[#6B7280] mt-0.5">
@@ -111,7 +111,7 @@ const unitOf = (v: string | null) =>
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-6 mt-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 mt-4">
           {/* OLD */}
           <div>
             <p className="text-sm font-semibold text-center py-1.5" style={{ background: '#FEF3C7', color: '#D97706', borderRadius: 6 }}>

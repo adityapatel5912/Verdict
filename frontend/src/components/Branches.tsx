@@ -1,30 +1,33 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { api } from '../api';
-import type { BranchResult, DecisionState } from '../types';
+import type { BranchResult, DecisionState, PageConfig } from '../types';
 
 interface Props {
   state: DecisionState;
   did: string;
+  pageConfig?: PageConfig | null;
   onRefresh: () => void;
   onError: (msg: string | null) => void;
 }
 
-type TabId = 'base' | 'dust15' | 'rate0096' | 'worst' | 'custom';
-
-const TABS: { id: TabId; label: string; overrides: Record<string, number> }[] = [
-  { id: 'base', label: 'Base (current)', overrides: {} },
-  { id: 'dust15', label: 'Dust 15%', overrides: { dust_loss: 0.15 } },
-  { id: 'rate0096', label: 'Rate $0.096', overrides: { rate: 0.096 } },
-  { id: 'worst', label: 'Combined Worst', overrides: { dust_loss: 0.20, rate: 0.096, maintenance: 1140 } },
-  { id: 'custom', label: 'Custom', overrides: {} },
-];
-
-export default function Branches({ state, did, onRefresh, onError }: Props) {
-  const [tab, setTab] = useState<TabId>('base');
+export default function Branches({ state, did, pageConfig, onRefresh, onError }: Props) {
+  const [tab, setTab] = useState<string>('base');
   const [result, setResult] = useState<BranchResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [custom, setCustom] = useState({ dust_loss: 0.15, rate: 0.12, install_cost: 38000, maintenance: 200 });
   const [name, setName] = useState('Custom');
+
+  const dynamicTabs = useMemo(() => {
+    const labels = pageConfig?.branches_labels || ['Base Scenario', 'Risk / Loss Stress', 'Rate Fluctuation', 'Combined Worst Case'];
+    const items: { id: string; label: string; overrides: Record<string, number> }[] = [
+      { id: 'base', label: labels[0] || 'Base Case', overrides: {} },
+      { id: 'var1', label: labels[1] || 'Stress Factor (15%)', overrides: { dust_loss: 0.15 } },
+      { id: 'var2', label: labels[2] || 'Rate Fluctuation', overrides: { rate: (state.inputs.rate || 0.14) * 0.75 } },
+      { id: 'worst', label: labels[3] || 'Combined Worst Case', overrides: { dust_loss: 0.20, rate: (state.inputs.rate || 0.14) * 0.7, maintenance: (state.inputs.maintenance || 200) * 2.5 } },
+      { id: 'custom', label: 'Custom', overrides: {} },
+    ];
+    return items;
+  }, [pageConfig, state.inputs]);
 
   const run = async (overrides: Record<string, number>, label: string) => {
     setBusy(true);
@@ -38,12 +41,12 @@ export default function Branches({ state, did, onRefresh, onError }: Props) {
   };
 
   useEffect(() => {
-    const t = TABS.find((x) => x.id === tab);
+    const t = dynamicTabs.find((x) => x.id === tab) || dynamicTabs[0];
     if (tab === 'custom') return;
-    void run(t!.overrides, t!.label);
-  }, [tab, did]); // eslint-disable-line
+    void run(t.overrides, t.label);
+  }, [tab, did, dynamicTabs]); // eslint-disable-line
 
-  const active = TABS.find((t) => t.id === tab)!;
+  const active = dynamicTabs.find((t) => t.id === tab) || dynamicTabs[0];
   const overrides = tab === 'custom' ? custom : active.overrides;
   const row = (label: string, baseV: string, brV: string, changed: boolean, flip = false) => (
     <tr key={label} style={flip ? { background: '#FECACA' } : changed ? { background: '#FEF3C7' } : undefined}>
@@ -60,14 +63,14 @@ export default function Branches({ state, did, onRefresh, onError }: Props) {
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
           <h2 className="font-bold text-[#B8860B]">WHAT-IF BRANCHES</h2>
-          <p className="text-[11px] text-[#6B7280]">Each branch recomputed in Python calculate_solar() — not LLM.</p>
+          <p className="text-[11px] text-[#6B7280]">Each branch recomputed in Python calculate_decision() — not LLM.</p>
         </div>
         <span className="chip">{busy ? 'computing…' : 'Python deterministic'}</span>
       </div>
 
       {/* Tabs */}
       <div className="flex mt-3 overflow-hidden rounded-lg" style={{ border: '1px solid #F3E8C0', background: '#FFFEF9' }}>
-        {TABS.map((t) => (
+        {dynamicTabs.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}

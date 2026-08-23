@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
 import type { HistoryEntry } from './api';
-import type { Assumption, Claim, DecisionState } from './types';
+import type { Assumption, Claim, DecisionState, WatchdogStatus } from './types';
 import { useStore } from './store/useStore';
 import EvidencePanel from './components/EvidencePanel';
 import DecisionModel from './components/DecisionModel';
@@ -20,6 +20,7 @@ import SharedAuditView from './components/SharedAuditView';
 import Heatmap from './components/Heatmap';
 import ModelCompare from './components/ModelCompare';
 import Notifications from './components/Notifications';
+import WatchdogModal from './components/WatchdogModal';
 
 export interface FocusTarget {
   claim?: Claim | null;
@@ -42,21 +43,51 @@ export default function App() {
   const [focus, setFocus] = useState<FocusTarget>({});
   const [highlightEvidence, setHighlightEvidence] = useState<string | null>(null);
   const [rcAssumption, setRcAssumption] = useState<Assumption | null>(null);
+  const [watchdogStatus, setWatchdogStatus] = useState<WatchdogStatus | null>(null);
+
   const refreshTimer = useRef<number | null>(null);
   const pushNotification = useStore((s) => s.pushNotification);
   const setShareOpen = useStore((s) => s.setShareOpen);
   const shareOpen = useStore((s) => s.shareOpen);
+  const pageConfig = useStore((s) => s.pageConfig);
+  const setPageConfig = useStore((s) => s.setPageConfig);
+  const watchdogModalOpen = useStore((s) => s.watchdogModalOpen);
+  const setWatchdogModalOpen = useStore((s) => s.setWatchdogModalOpen);
   const setJumpToEventId = useStore((s) => s.setJumpToEventId);
   const lastSeenEventId = useRef<string | null>(null);
+
+  // Poll watchdog status
+  useEffect(() => {
+    const checkStatus = async () => {
+      try {
+        const data = await api.watchdogStatus();
+        setWatchdogStatus(data);
+      } catch {
+        // ignore
+      }
+    };
+    void checkStatus();
+    const interval = setInterval(checkStatus, 5000);
+    return () => clearInterval(interval);
+  }, []);
 
   const refresh = useCallback(async (id: string) => {
     try {
       const st = await api.getState(id);
       setState(st);
+      // Auto-classify decision with Free LLM for dynamic page customization
+      try {
+        const classification = await api.classifyDecision(id);
+        if (classification?.page_config) {
+          setPageConfig(classification.page_config);
+        }
+      } catch {
+        // keep existing config
+      }
     } catch (e) {
       setError(String((e as Error).message));
     }
-  }, []);
+  }, [setPageConfig]);
 
   // generate notifications for big timeline changes
   useEffect(() => {
@@ -132,9 +163,11 @@ export default function App() {
   };
 
   const newDecision = async () => {
+    const question = window.prompt('Enter decision question (e.g. "Should Balasar Primary School install solar?" or "Should we purchase the fleet EVs?"):', 'Should we proceed with this investment?');
+    if (!question) return;
     setBusy('Creating decision…');
     try {
-      const created = await api.createDecision('Should we install solar?');
+      const created = await api.createDecision(question);
       setDid(created.decision_id);
       setDecisions(await api.listDecisions());
       await refresh(created.decision_id);
@@ -168,20 +201,47 @@ export default function App() {
     );
   }
 
+  const watchdogIndicatorColor =
+    watchdogStatus?.status === 'HEALTHY'
+      ? '#059669'
+      : watchdogStatus?.status === 'DEGRADED'
+      ? '#D97706'
+      : '#DC2626';
+
   return (
     <div className="min-h-full flex flex-col" style={{ background: 'var(--cream)' }}>
       {/* HEADER — responsive logo, bell, mobile history drawer */}
       <header className="relative bg-white border-b border-[#F3E8C0] px-3 sm:px-6 py-3 sm:py-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 pr-2 sm:pr-24">
-            <h1 className="text-xl sm:text-2xl font-bold" style={{ color: 'var(--gold)' }}>
-              VERDICT <span className="text-[#1A1A1A] font-medium">decision lab</span>
-            </h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-bold" style={{ color: 'var(--gold)' }}>
+                VERDICT <span className="text-[#1A1A1A] font-medium">{pageConfig?.title ? pageConfig.title.replace('Verdict : ', '').toLowerCase() : 'decision lab'}</span>
+              </h1>
+              <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FEF3C7] text-[#B8860B] border border-[#F3E8C0]">
+                ⚡ FREE LLMs
+              </span>
+            </div>
             <p className="text-xs sm:text-sm text-[#6B7280] mt-0.5">
               Don't just make a decision. See if it survives reality.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            {/* Watchdog & Logs Button */}
+            <button
+              onClick={() => setWatchdogModalOpen(true)}
+              className="btn-outline text-xs px-2.5 py-1 flex items-center gap-1.5 font-bold shadow-xs hover:border-[#B8860B]"
+              title="Open Watchdog & System Logs"
+            >
+              <span style={{ color: watchdogIndicatorColor }}>●</span>
+              <span>🛡️ Watchdog</span>
+              {watchdogStatus?.stats?.errors_24h ? (
+                <span className="px-1.5 py-0.2 rounded-full bg-red-100 text-red-700 text-[10px] font-extrabold">
+                  {watchdogStatus.stats.errors_24h}
+                </span>
+              ) : null}
+            </button>
+
             <button
               className="btn-outline text-xs px-2.5 py-1 lg:hidden"
               onClick={() => setHistoryDrawerOpen(true)}
@@ -191,10 +251,10 @@ export default function App() {
             </button>
             <Notifications onJump={(eventId) => setJumpToEventId(eventId)} />
             <img
-              src="/verdict_logo_gold.png"
-              alt="VERDICT logo"
+              src="/Logo.png"
+              alt="Verdict logo"
               className="hidden sm:block object-contain"
-              style={{ width: 64, height: 64 }}
+              style={{ width: 80, height: 80 }}
             />
           </div>
         </div>
@@ -210,7 +270,7 @@ export default function App() {
             ))}
           </select>
           <button className="btn-gold text-xs px-2.5 sm:px-3 py-1.5" onClick={loadDemo}>
-            Load Demo
+            ⚡ Load Demo
           </button>
           <button className="btn-outline text-xs px-2.5 sm:px-3 py-1.5" onClick={newDecision}>+ New Decision</button>
           <button className="btn-outline text-xs px-2.5 sm:px-3 py-1.5" onClick={() => setSettingsOpen(true)}>
@@ -318,14 +378,15 @@ export default function App() {
 
               {/* Center: Model + Timeline + Branches + Heatmap + Compare + Red Team */}
               <section className="col-span-12 lg:col-span-6 flex flex-col gap-4">
-                <DecisionModel state={state} did={did} onRefresh={() => pollSoon(did)} onError={setError} />
+                <DecisionModel state={state} did={did} pageConfig={pageConfig} onRefresh={() => pollSoon(did)} onError={setError} />
                 <TimelineChart
                   events={state.timeline}
                   assumptions={state.assumptions}
+                  pageConfig={pageConfig}
                   onFocusAssumption={(a) => setFocus({ assumption: a })}
                 />
-                <Branches state={state} did={did} onRefresh={() => pollSoon(did)} onError={setError} />
-                <Heatmap state={state} did={did} onRunScenario={runScenario} onError={setError} />
+                <Branches state={state} did={did} pageConfig={pageConfig} onRefresh={() => pollSoon(did)} onError={setError} />
+                <Heatmap state={state} did={did} pageConfig={pageConfig} onRunScenario={runScenario} onError={setError} />
                 <ModelCompare state={state} did={did} onError={setError} />
                 <RedTeamPanel
                   state={state}
@@ -355,11 +416,13 @@ export default function App() {
       </div>
 
       <footer className="text-center text-xs text-[#6B7280] py-4 border-t border-[#F3E8C0] bg-white">
-        VERDICT Nano · React + Python FastAPI · Deterministic engine — every number has provenance ·
+        Verdict · Decision Lab · React + Python FastAPI · Deterministic engine — every number has provenance ·
         Light theme only · Keys encrypted at rest (Fernet) · History SHA256-verified · PWA
       </footer>
 
+      {/* Modals */}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      {watchdogModalOpen && <WatchdogModal open={watchdogModalOpen} onClose={() => setWatchdogModalOpen(false)} />}
       {shareOpen && did && <ShareAudit decisionId={did} onClose={() => setShareOpen(false)} onError={setError} />}
       {rcAssumption && state && (
         <RealityCheckDiff

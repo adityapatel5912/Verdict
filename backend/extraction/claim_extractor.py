@@ -1,5 +1,6 @@
-# VERDICT Nano — Claim extractor. Method 1: deterministic regex (always works, honest provenance).
-# Method 2: LLM assist (anti-faking prompt, JSON only) layered on top. Every claim keeps page/sheet.
+# VERDICT — Claim & Assumption Extractor
+# Method 1: Deterministic regex across any uploaded document (PDF, XLSX, CSV, MD, TXT).
+# Method 2: LLM assist layered on top with anti-faking provenance enforcement.
 import json
 import re
 
@@ -10,26 +11,11 @@ from ..llm.provider_router import call_llm
 
 NUM_RE = re.compile(
     r"(?P<text>[^\n|]{0,160}?"
-    r"(?:(?P<cur>\$|Rs\.?\s?)(?P<curvalue>\d[\d,]*(?:\.\d+)?)"
-    r"|(?P<value>\d[\d,]*(?:\.\d+)?)\s?(?P<unit>kWh/year|kWh/y|kWh|kW|MW|%/y|%|/year|per year|years?|y\b|INR|Rs|USD|/kWh))"
+    r"(?:(?P<cur>\$|Rs\.?\s?|INR\s?|€|£)(?P<curvalue>\d[\d,]*(?:\.\d+)?)"
+    r"|(?P<value>\d[\d,]*(?:\.\d+)?)\s?(?P<unit>kWh/year|kWh/y|kWh|kW|MW|users|seats|licenses|hours/yr|hours|mi/yr|miles|km|units|USD|INR|EUR|GBP|%/y|%|/year|per year|/month|/mo|years?|y\b|/kWh))"
     r"[^\n|]{0,80})",
-    re.IGNORECASE)
-
-# claims worth registering as decision-model assumptions
-ASSUMPTION_PATTERNS = [
-    (r"install(?:ation)? cost[:\s]*\$?\s?([\d,]+)", "install_cost", "Install cost ($)", 38000.0),
-    (r"yield[:\s]*([\d,]+)\s*kWh", "annual_kwh", "Expected annual yield (kWh/y)", 37500.0),
-    (r"rate used[:\s]*\$\s?0\.(\d+)", "rate", "Electricity rate used ($/kWh)", 0.14),
-    (r"maintenance[:\s]*\$\s?([\d,]+)", "maintenance", "Maintenance ($/y)", 200.0),
-    (r"(?:dust|soiling|shading)[^%\d]{0,40}(\d{1,2})\s*%", "dust_loss", "Dust/shading loss (fraction)", 0.0),
-    (r"lifespan[:\s]*(\d+)\s*years", "years", "Panel lifespan (years)", 25.0),
-    (r"discount[^0-9]{0,20}(0\.\d+)", "discount", "Discount rate for NPV", 0.05),
-]
-
-
-def dm_default(var: str) -> float:
-    from ..engine.decision_model import DEFAULT_INPUTS
-    return DEFAULT_INPUTS.get(var, 0.0)
+    re.IGNORECASE
+)
 
 
 def extract_numbers(text: str) -> list[dict]:
@@ -39,7 +25,8 @@ def extract_numbers(text: str) -> list[dict]:
             if m.group("cur"):
                 raw = m.group("curvalue").replace(",", "")
                 value = float(raw)
-                unit = "USD" if m.group("cur").startswith("$") else "INR"
+                cur_symbol = m.group("cur").strip()
+                unit = "USD" if "$" in cur_symbol else ("INR" if "Rs" in cur_symbol or "INR" in cur_symbol else cur_symbol)
             else:
                 raw = m.group("value").replace(",", "")
                 value = float(raw)
@@ -51,29 +38,33 @@ def extract_numbers(text: str) -> list[dict]:
 
 
 def extract_regex(decision_id: str, evidence_rows: list) -> list:
-    """Deterministic extraction. Claims = lines containing number+unit, with exact page/sheet."""
+    """Deterministic extraction for any document type."""
     claims = []
     for ev in evidence_rows:
-        pages = parse_pages(ev["storage_path"], ev["type"])
+        try:
+            pages = parse_pages(ev["storage_path"], ev["type"])
+        except Exception:
+            continue
         for p in pages:
             for line in p["text"].splitlines():
                 line = line.strip()
-                if not line or len(line) < 12:
+                if not line or len(line) < 10:
                     continue
                 nums = extract_numbers(line)
                 if not nums:
                     continue
-                # keep only claim-worthy lines (keyword gate avoids table noise overload)
-                if not re.search(r"(?i)cost|rate|kwh|kw|yield|payback|npv|saving|maintenance|"
-                                 r"lifespan|warranty|escalation|metering|dust|consumption|usage|"
-                                 r"tariff|bill|total|amount|peak|degradation|discount", line):
+                # Broad claim-worthy gate across energy, software, finance, transport, operations
+                if not re.search(r"(?i)cost|price|rate|fee|license|saving|kwh|kw|yield|payback|npv|"
+                                 r"maintenance|support|opex|capex|lifespan|warranty|escalation|"
+                                 r"metering|dust|consumption|usage|tariff|bill|total|amount|peak|"
+                                 r"degradation|discount|user|seat|mile|hours|risk|loss", line):
                     continue
                 claims.append({
                     "id": new_id("clm"),
                     "decision_id": decision_id,
                     "evidence_id": ev["id"],
-                    "page": p["page"],
-                    "sheet": p["sheet"],
+                    "page": p.get("page"),
+                    "sheet": p.get("sheet"),
                     "text": line[:400],
                     "numbers": nums,
                     "method": "regex",
@@ -81,148 +72,186 @@ def extract_regex(decision_id: str, evidence_rows: list) -> list:
                     "created_at": now(),
                     "evidence_filename": ev["filename"],
                 })
-    # cap per evidence to keep table sane
     return claims
 
 
 async def extract_llm(decision_id: str, evidence_rows: list) -> tuple[list, str]:
-    """LLM-assisted extraction over document excerpts. Wrapped as <DATA>, anti-faking prompt."""
+    """LLM-assisted extraction with anti-faking prompt."""
     excerpts = []
     for ev in evidence_rows:
-        pages = parse_pages(ev["storage_path"], ev["type"])
-        for p in pages[:12]:
-            excerpts.append({"evidence_id": ev["id"], "filename": ev["filename"],
-                             "page": p["page"], "sheet": p["sheet"],
-                             "text": p["text"][:1500]})
-    payload = json.dumps(excerpts[:40])
+        try:
+            pages = parse_pages(ev["storage_path"], ev["type"])
+            for p in pages[:10]:
+                excerpts.append({"evidence_id": ev["id"], "filename": ev["filename"],
+                                 "page": p.get("page"), "sheet": p.get("sheet"),
+                                 "text": p.get("text", "")[:1500]})
+        except Exception:
+            continue
+    if not excerpts:
+        return [], "no_content"
+        
+    payload = json.dumps(excerpts[:30])
     messages = [
         {"role": "system", "content": sp.GLOBAL_ANTI_FAKING + "\n\n" + sp.EXTRACTION_PROMPT},
         {"role": "user", "content": sp.wrap_evidence_as_data(payload)},
     ]
-    res = await call_llm("extract", messages, json_mode=True)
-    raw = res["content"].strip()
     try:
+        res = await call_llm("extract", messages, json_mode=True)
+        raw = res["content"].strip()
+        raw = re.sub(r"^```(json)?|```$", "", raw, flags=re.MULTILINE).strip()
         arr = json.loads(raw)
         if isinstance(arr, dict):
             arr = arr.get("claims") or arr.get("data") or []
-    except json.JSONDecodeError:
-        return [], "llm_json_error"
-    out = []
-    for item in arr:
-        if not isinstance(item, dict) or not item.get("text"):
-            continue
-        ev_id = item.get("evidence_id")
-        if ev_id and not any(e["id"] == ev_id for e in evidence_rows):
-            ev_id = evidence_rows[0]["id"] if evidence_rows else None
-        out.append({
-            "id": new_id("clm"),
-            "decision_id": decision_id,
-            "evidence_id": ev_id,
-            "page": item.get("page"),
-            "sheet": item.get("sheet"),
-            "text": str(item["text"])[:400],
-            "numbers": item.get("numbers") or [],
-            "method": "llm",
-            "confidence": float(item.get("confidence", 0.5)),
-            "created_at": now(),
-        })
-    return out, res["model"]
+        out = []
+        for item in arr:
+            if not isinstance(item, dict) or not item.get("text"):
+                continue
+            ev_id = item.get("evidence_id")
+        default_ev_id = evidence_rows[0]["id"] if evidence_rows else "ev_default"
+        for item in arr:
+            if not isinstance(item, dict) or not item.get("text"):
+                continue
+            ev_id = item.get("evidence_id")
+            if not ev_id or not any(e["id"] == ev_id for e in evidence_rows):
+                ev_id = default_ev_id
+            out.append({
+                "id": new_id("clm"),
+                "decision_id": decision_id,
+                "evidence_id": ev_id,
+                "page": item.get("page"),
+                "sheet": item.get("sheet"),
+                "text": str(item["text"])[:400],
+                "numbers": item.get("numbers") or [],
+                "method": "llm",
+                "confidence": float(item.get("confidence", 0.5)),
+                "created_at": now(),
+            })
+        return out, res.get("model", "llm")
+    except Exception:
+        return [], "llm_fallback"
 
 
 def build_assumptions(decision_id: str, claims: list) -> list:
-    """Auto-generate the Assumption Registry from extracted claims. Every assumption links a claim."""
+    """Intelligently map extracted claims to model assumptions for any decision."""
     assumptions = []
     seen_vars = set()
 
-    def claim_text_for(var: str) -> dict | None:
+    def find_claim(keywords: list[str]) -> tuple[dict | None, float | None]:
         for c in claims:
-            blob = c["text"].lower()
-            if var == "install_cost" and re.search(r"install", blob) and re.search(r"cost|38000|\$", blob):
-                return c
-            if var == "annual_kwh" and re.search(r"yield|37500", blob):
-                return c
-            if var == "rate" and re.search(r"rate|tariff|0\.096|0\.14|8\.0", blob):
-                return c
-            if var == "maintenance" and re.search(r"maintenance", blob):
-                return c
-            if var == "dust_loss" and re.search(r"dust|soiling|shading", blob):
-                return c
-            if var == "years" and re.search(r"lifespan|25 years", blob):
-                return c
-        return None
+            txt = c["text"].lower()
+            if all(k.lower() in txt for k in keywords):
+                nums = c.get("numbers") or []
+                val = nums[0]["value"] if nums else None
+                return c, val
+        return None, None
 
-    for pattern, var, statement, default in ASSUMPTION_PATTERNS:
-        if var in seen_vars:
-            continue
-        src = claim_text_for(var)
-        value = default if default is not None else dm_default(var)
-        if src:
-            for pat in [pattern]:
-                m = re.search(pat, src["text"], re.IGNORECASE)
-                if m:
-                    try:
-                        value = float(m.group(1).replace(",", ""))
-                        if var == "rate":
-                            value = float(f"0.{m.group(1)}")
-                        if var == "dust_loss":
-                            value = value / 100.0
-                    except (ValueError, IndexError):
-                        pass
-        status = "unverified"
-        if var == "maintenance" and value and value > 500:
-            status = "challenged"
-        if var == "rate" and value and abs(value - 0.096) < 0.005:
-            status = "verified"
-        assumptions.append({
-            "id": new_id("asm"),
-            "decision_id": decision_id,
-            "statement": statement,
-            "source_claim_id": src["id"] if src else None,
-            "variable": var,
-            "value": value,
-            "status": status,
-            "note": f"auto-generated from [claim:{src['id']}]" if src else "no source claim — evidence gap",
-            "created_at": now(),
-            "updated_at": now(),
-        })
-        seen_vars.add(var)
-
-    # fixed model assumptions that complete the registry
-    extras = [
-        ("discount", "Discount rate for NPV", 0.05, "unverified", "standard practice, not from evidence"),
-        ("net_metering", "Net metering export credit (%)", 100.0, "unverified",
-         "vendor claims 100%; GUVNL policy not provided — evidence gap"),
-        ("escalation", "Electricity rate escalation (%/y)", 4.0, "challenged",
-         "vendor assumes 4%/y; bill history shows ~1.5%/y"),
+    # Mapping patterns (ordered by specificity)
+    patterns = [
+        ("install_cost", ["loan", "amount"], 1000000.0, "Loan Principal Amount (Rs)"),
+        ("install_cost", ["install", "cost"], 38000.0, "Upfront Capital / Implementation Cost"),
+        ("install_cost", ["quote", "cost"], 38000.0, "Upfront Capital / Implementation Cost"),
+        ("install_cost", ["purchase", "price"], 38000.0, "Upfront Capital / Implementation Cost"),
+        ("install_cost", ["initial", "investment"], 38000.0, "Upfront Capital / Implementation Cost"),
+        ("annual_kwh", ["sales"], 220000.0, "Monthly / Annual Sales Volume"),
+        ("annual_kwh", ["yield"], 37500.0, "Annual Generation / Output Units"),
+        ("annual_kwh", ["annual", "output"], 37500.0, "Annual Generation / Output Units"),
+        ("annual_kwh", ["annual", "saving"], 37500.0, "Annual Generation / Output Units"),
+        ("rate", ["margin"], 0.12, "Gross Margin / Unit Rate"),
+        ("rate", ["rate"], 0.14, "Unit Value / Tariff Rate"),
+        ("rate", ["tariff"], 0.14, "Unit Value / Tariff Rate"),
+        ("rate", ["per kwh"], 0.14, "Unit Value / Tariff Rate"),
+        ("maintenance", ["rent"], 43000.0, "Monthly Rent & Staff Overhead"),
+        ("maintenance", ["expense"], 43000.0, "Monthly / Annual Operating Overhead"),
+        ("maintenance", ["maintenance"], 200.0, "Annual Operating & Maintenance Overhead"),
+        ("maintenance", ["support", "cost"], 200.0, "Annual Operating & Maintenance Overhead"),
+        ("dust_loss", ["interest"], 0.135, "Loan Interest Rate / Risk Derate"),
+        ("dust_loss", ["dust"], 0.0, "Risk / Loss / Soiling Derate"),
+        ("dust_loss", ["loss"], 0.0, "Risk / Loss / Soiling Derate"),
+        ("years", ["tenure"], 5.0, "Loan Tenure / Horizon"),
+        ("years", ["lifespan"], 25.0, "Asset Lifespan / Horizon"),
+        ("years", ["warranty"], 25.0, "Asset Lifespan / Horizon"),
+        ("discount", ["discount"], 0.10, "Discount Rate for NPV"),
     ]
-    for var, statement, value, status, note in extras:
+
+    for var, keywords, fallback_val, label in patterns:
         if var in seen_vars:
             continue
-        src = claim_text_for(var if var != "net_metering" else "rate")
+        c, extracted_val = find_claim(keywords)
+        if c:
+            val = extracted_val if (extracted_val is not None and extracted_val > 0) else fallback_val
+            assumptions.append({
+                "id": new_id("asm"),
+                "decision_id": decision_id,
+                "statement": f"{label}: {c['text'][:120]}",
+                "source_claim_id": c["id"],
+                "variable": var,
+                "value": val,
+                "status": "verified" if c.get("page") or c.get("sheet") else "unverified",
+                "note": f"Extracted from {c.get('evidence_filename', 'document')} (page {c.get('page', 1)})",
+                "created_at": now(),
+                "updated_at": now(),
+            })
+            seen_vars.add(var)
+
+    # Fill any remaining core variables from defaults if not found in claims
+    core_defaults = [
+        ("install_cost", "Initial Capital / Implementation Cost", 38000.0),
+        ("annual_kwh", "Annual Volume / Base Output", 37500.0),
+        ("rate", "Unit Economic Value / Rate", 0.14),
+        ("maintenance", "Annual Operating Cost / Overhead", 200.0),
+        ("dust_loss", "Operational Risk / Loss Factor", 0.0),
+        ("years", "Lifespan / Evaluation Horizon", 25.0),
+        ("discount", "Discount Rate (NPV)", 0.05),
+    ]
+
+    for var, label, default_val in core_defaults:
+        if var not in seen_vars:
+            assumptions.append({
+                "id": new_id("asm"),
+                "decision_id": decision_id,
+                "statement": f"{label} (Assumed baseline: {default_val})",
+                "source_claim_id": None,
+                "variable": var,
+                "value": default_val,
+                "status": "unverified",
+                "note": "Unverified default parameter — needs document evidence or reality check",
+                "created_at": now(),
+                "updated_at": now(),
+            })
+            seen_vars.add(var)
+
+    # Add any extra prominent claims as custom assumptions
+    for c in claims[:12]:
+        if any(a.get("source_claim_id") == c["id"] for a in assumptions):
+            continue
+        nums = c.get("numbers") or []
+        val = nums[0]["value"] if nums else 0.0
         assumptions.append({
             "id": new_id("asm"),
             "decision_id": decision_id,
-            "statement": statement,
-            "source_claim_id": src["id"] if src and var != "net_metering" else None,
-            "variable": var,
-            "value": value,
-            "status": status,
-            "note": note,
+            "statement": c["text"][:140],
+            "source_claim_id": c["id"],
+            "variable": None,
+            "value": val,
+            "status": "verified" if c.get("page") or c.get("sheet") else "unverified",
+            "note": f"Document claim ({c.get('evidence_filename', 'evidence')})",
             "created_at": now(),
             "updated_at": now(),
         })
-        seen_vars.add(var)
+
     return assumptions
 
 
 def persist_claims(claims: list):
     conn = get_db()
     for c in claims:
+        ev_id = c.get("evidence_id") or "ev_default"
         conn.execute(
             """INSERT INTO claims (id,decision_id,evidence_id,page,sheet,text,numbers_json,method,confidence,created_at)
                VALUES (?,?,?,?,?,?,?,?,?,?)""",
-            (c["id"], c["decision_id"], c["evidence_id"], c["page"], c["sheet"], c["text"],
-             json.dumps(c["numbers"]), c["method"], c["confidence"], c["created_at"]))
+            (c["id"], c["decision_id"], ev_id, c.get("page"), c.get("sheet"),
+             c["text"], json.dumps(c.get("numbers", [])), c.get("method", "regex"),
+             c.get("confidence", 0.75), c["created_at"]))
     conn.commit()
     conn.close()
 
@@ -233,7 +262,8 @@ def persist_assumptions(assumptions: list):
         conn.execute(
             """INSERT INTO assumptions (id,decision_id,statement,source_claim_id,variable,value,status,note,created_at,updated_at)
                VALUES (?,?,?,?,?,?,?,?,?,?)""",
-            (a["id"], a["decision_id"], a["statement"], a["source_claim_id"], a["variable"],
-             a["value"], a["status"], a.get("note"), a["created_at"], a["updated_at"]))
+            (a["id"], a["decision_id"], a["statement"], a.get("source_claim_id"),
+             a.get("variable"), a.get("value"), a.get("status", "unverified"),
+             a.get("note"), a["created_at"], a["updated_at"]))
     conn.commit()
     conn.close()

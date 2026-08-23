@@ -38,12 +38,14 @@ export interface Assumption {
 
 export interface CalcResult {
   effective_kwh: number;
+  gross_benefit?: number;
   annual_saving: number;
   payback_years: number | null;
   npv: number;
   decision: 'YES' | 'NO';
   reason: string;
   formula: string;
+  formula_breakdown?: string;
 }
 
 export interface TimelineEvent {
@@ -262,3 +264,97 @@ export interface CompareResult {
   winner_accurate: { model: string; label: string; accuracy: number } | null;
   note: string;
 }
+
+// ---- Universal Decision & Page Customization ----
+export interface PageConfig {
+  title: string;
+  hero_stats: { label: string; value: string; claim?: string }[];
+  decision_formula_visible: boolean;
+  timeline_label: string;
+  branches_labels: string[];
+  heatmap_axes: { x: string; y: string; x_label: string; y_label: string };
+  evidence_gaps_examples: string[];
+}
+
+export interface ClassificationResult {
+  decision_type: string;
+  title: string;
+  decision_model: {
+    formula: string;
+    variables: { id: string; statement: string; variable: string; value: number; unit: string; source_claim_id: string | null; status: 'verified' | 'unverified' | 'challenged' }[];
+    decision_rule: string;
+    thresholds: { flips_to_NO_if: string };
+  };
+  page_config: PageConfig;
+  _free_llm?: string;
+}
+
+// ---- Watchdog & System Logs ----
+export interface SystemLogEntry {
+  id: string;
+  timestamp: number;
+  level: 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL' | 'AUDIT';
+  source: string;
+  message: string;
+  endpoint?: string | null;
+  method?: string | null;
+  status_code?: number | null;
+  duration_ms?: number | null;
+  trace_id?: string | null;
+  details?: Record<string, unknown>;
+  created_at: number;
+}
+
+export interface WatchdogStatus {
+  status: 'HEALTHY' | 'DEGRADED' | 'CRITICAL';
+  uptime_seconds: number;
+  uptime_formatted: string;
+  db: {
+    connected: boolean;
+    latency_ms: number;
+    db_size_kb: number;
+    error: string | null;
+  };
+  memory_mb: number;
+  system: {
+    platform: string;
+    release: string;
+    python_version: string;
+  };
+  stats: {
+    total_logs: number;
+    total_requests: number;
+    errors_5m: number;
+    errors_1h: number;
+    errors_24h: number;
+    error_rate_pct: number;
+    avg_latency_ms: number;
+    by_level: Record<string, number>;
+    by_source: Record<string, number>;
+  };
+  alerts: string[];
+  timestamp: number;
+}
+
+export interface WatchdogStats {
+  total_logs: number;
+  total_requests: number;
+  errors_5m: number;
+  errors_1h: number;
+  errors_24h: number;
+  error_rate_pct: number;
+  avg_latency_ms: number;
+  by_level: Record<string, number>;
+  by_source: Record<string, number>;
+}
+
+export interface LogFilterParams {
+  limit?: number;
+  offset?: number;
+  level?: string;
+  source?: string;
+  search?: string;
+  start_time?: number;
+  end_time?: number;
+}
+

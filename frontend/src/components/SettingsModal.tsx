@@ -106,25 +106,24 @@ export default function SettingsModal({ onClose }: Props) {
             <label className="text-[11px] flex flex-col gap-1">
               API Key (password, never shown again)
               <input type="password" className="border border-[#F3E8C0] rounded-lg px-2 py-1.5 text-xs"
-                     value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="gsk_… / nvapi-… / sk-or-…" />
+                     value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="sk-… / gsk_… / nvapi-… / your-key" />
             </label>
-            {provider === 'custom' && (
-              <label className="text-[11px] flex flex-col gap-1">
-                Base URL (OpenAI-compatible)
-                <input className="border border-[#F3E8C0] rounded-lg px-2 py-1.5 text-xs font-mono"
-                       value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="http://localhost:11434/v1" />
-              </label>
-            )}
-            <label className="text-[11px] flex flex-col gap-1">
-              Model {p?.models.length ? '(suggestions below)' : ''}
+            <label className="text-[11px] flex flex-col gap-1 sm:col-span-2">
+              Base URL (OpenAI-compatible)
+              <input className="border border-[#F3E8C0] rounded-lg px-2 py-1.5 text-xs font-mono"
+                     value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)}
+                     placeholder={providers[provider]?.base_url || 'https://api.openai.com/v1'} />
+            </label>
+            <label className="text-[11px] flex flex-col gap-1 sm:col-span-2">
+              Model {p?.models?.length ? '(suggestions below)' : ''}
               <input className="border border-[#F3E8C0] rounded-lg px-2 py-1.5 text-xs font-mono"
                      value={model} onChange={(e) => setModel(e.target.value)}
-                     placeholder={p?.default_model || 'llama3.2'} />
+                     placeholder={p?.default_model || 'gpt-4o-mini / llama3.2'} />
             </label>
           </div>
-          {p?.models.length ? (
+          {p?.models?.length ? (
             <div className="flex flex-wrap gap-1 mt-1.5">
-              {p.models.slice(0, 6).map((m) => (
+              {p.models.slice(0, 8).map((m) => (
                 <button key={m} className="chip hover:brightness-95" onClick={() => setModel(m)}>{m}</button>
               ))}
             </div>

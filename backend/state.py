@@ -180,14 +180,17 @@ def build_state(decision_id: str) -> dict:
         return None
     inputs = get_inputs(decision_id)
     assumptions = list_assumptions(decision_id)
+    claims = list_claims(decision_id)
     calc = dm.run_with(inputs)
+    model_schema = dm.detect_domain(dec["question"], inputs, claims)
     return {
         "decision_id": decision_id,
         "question": dec["question"],
+        "model_schema": model_schema,
         "inputs": inputs,
         "slider_ranges": dm.SLIDER_RANGES,
         "assumptions": assumptions,
-        "claims": list_claims(decision_id),
+        "claims": claims,
         "evidence": list_evidence(decision_id),
         "timeline": list_timeline(decision_id),
         "calc": calc,

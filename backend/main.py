@@ -1,9 +1,10 @@
-# VERDICT Nano — FastAPI backend. Decision Stress-Test Lab.
-# React + Python. Deterministic Python engine. Anti-faking LLM. BYOK Fernet.
+# Verdict — Decision Lab. Deterministic Python engine. Anti-faking LLM. BYOK Fernet.
 import json
 import os
 import secrets
 import shutil
+import time
+import traceback
 
 from fastapi import Body, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -19,18 +20,55 @@ from .export import exporters
 from .ingestion import parsers
 from .llm import provider_router
 from .redteam import orchestrator as redteam
-from .routers import branches, compare, gaps, heatmap, history, reality_check, share
+from .routers import branches, classifier, compare, gaps, heatmap, history, reality_check, share, watchdog
+from .services import logging_service
 from .testdata import generator
 
-app = FastAPI(title="VERDICT Nano", version="1.0.0")
+app = FastAPI(title="Verdict", version="2.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 
 @app.middleware("http")
-async def api_prefix_middleware(request, call_next):
+async def watchdog_logging_middleware(request, call_next):
     if request.scope.get("type") == "http" and request.url.path.startswith("/api/"):
         request.scope["path"] = request.url.path[4:]  # strip /api prefix
-    return await call_next(request)
+
+    t0 = time.time()
+    path = request.url.path
+    method = request.method
+    trace_id = f"tr_{secrets.token_hex(4)}"
+
+    try:
+        response = await call_next(request)
+        duration_ms = round((time.time() - t0) * 1000, 2)
+        if not path.startswith("/assets") and path not in ("/", "/favicon.ico"):
+            level = "WARNING" if response.status_code >= 400 else ("WARNING" if duration_ms > 1000 else "INFO")
+            logging_service.record_log(
+                level=level,
+                source="backend",
+                message=f"{method} {path} -> {response.status_code}",
+                endpoint=path,
+                method=method,
+                status_code=response.status_code,
+                duration_ms=duration_ms,
+                trace_id=trace_id,
+            )
+        return response
+    except Exception as exc:
+        duration_ms = round((time.time() - t0) * 1000, 2)
+        stack_str = traceback.format_exc()
+        logging_service.record_log(
+            level="ERROR",
+            source="backend",
+            message=f"Unhandled exception in {method} {path}: {exc}",
+            endpoint=path,
+            method=method,
+            status_code=500,
+            duration_ms=duration_ms,
+            trace_id=trace_id,
+            details={"error": str(exc), "stack_trace": stack_str},
+        )
+        raise exc
 
 
 app.include_router(history.router)
@@ -40,6 +78,8 @@ app.include_router(gaps.router)
 app.include_router(share.router)
 app.include_router(heatmap.router)
 app.include_router(compare.router)
+app.include_router(watchdog.router)
+app.include_router(classifier.router)
 
 
 @app.on_event("startup")
@@ -522,7 +562,7 @@ async def test_settings(base_url: str, api_key: str, custom_headers: dict = None
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "engine": "python-deterministic", "version": "VERDICT Nano 1.0"}
+    return {"status": "ok", "engine": "python-deterministic", "version": "Verdict 2.0"}
 
 
 # ---------------- Static SPA Serving (Production) ----------------

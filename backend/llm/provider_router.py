@@ -13,38 +13,71 @@ from ..security.encryption import decrypt_api_key, encrypt_api_key, mask_key
 load_dotenv(Path(__file__).resolve().parent.parent.parent / ".env")
 
 PROVIDERS = {
+    "openai": {
+        "label": "OpenAI",
+        "base_url": "https://api.openai.com/v1",
+        "api_key_env": "OPENAI_API_KEY",
+        "models": ["gpt-4o-mini", "gpt-4o", "o3-mini", "gpt-3.5-turbo"],
+        "default_model": "gpt-4o-mini",
+    },
+    "deepseek": {
+        "label": "DeepSeek",
+        "base_url": "https://api.deepseek.com/v1",
+        "api_key_env": "DEEPSEEK_API_KEY",
+        "models": ["deepseek-chat", "deepseek-reasoner"],
+        "default_model": "deepseek-chat",
+    },
     "groq": {
         "label": "Groq",
         "base_url": "https://api.groq.com/openai/v1",
         "api_key_env": "GROQ_API_KEY",
-        "models": ["openai/gpt-oss-120b", "qwen/qwen3.6-27b", "openai/gpt-oss-20b", "groq/compound-mini"],
+        "models": ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "qwen/qwen3.6-27b", "llama3-8b-8192"],
         "default_model": "openai/gpt-oss-120b",
-    },
-    "nvidia": {
-        "label": "Nvidia",
-        "base_url": "https://integrate.api.nvidia.com/v1",
-        "api_key_env": "NVIDIA_API_KEY",
-        "models": ["meta/llama-3.3-70b-instruct", "deepseek-ai/deepseek-v4-flash-0731",
-                   "mistralai/mistral-large-2-instruct", "meta/llama-3.1-8b-instruct"],
-        "default_model": "meta/llama-3.3-70b-instruct",
-    },
-    "google": {
-        "label": "Google",
-        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
-        "api_key_env": "GOOGLE_API_KEY",
-        "models": ["gemini-2.0-flash", "gemini-2.0-flash-lite"],
-        "default_model": "gemini-2.0-flash",
     },
     "openrouter": {
         "label": "OpenRouter",
         "base_url": "https://openrouter.ai/api/v1",
         "api_key_env": "OPENROUTER_API_KEY",
-        "models": ["dots-studio/dots-3-note-preview:free", "z-ai/glm-5.3",
-                   "qwen/qwen3.8-27b"],
-        "default_model": "dots-studio/dots-3-note-preview:free",
+        "models": ["meta-llama/llama-3.1-8b-instruct:free", "google/gemma-2-9b-it:free", "dots-studio/dots-3-note-preview:free", "qwen/qwen3.8-27b"],
+        "default_model": "meta-llama/llama-3.1-8b-instruct:free",
+    },
+    "nvidia": {
+        "label": "Nvidia NIM",
+        "base_url": "https://integrate.api.nvidia.com/v1",
+        "api_key_env": "NVIDIA_API_KEY",
+        "models": ["meta/llama-3.3-70b-instruct", "deepseek-ai/deepseek-v4-flash-0731", "mistralai/mistral-large-2-instruct"],
+        "default_model": "meta/llama-3.3-70b-instruct",
+    },
+    "google": {
+        "label": "Google Gemini (OpenAI-compat)",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "api_key_env": "GOOGLE_API_KEY",
+        "models": ["gemini-2.0-flash", "gemini-2.0-flash-lite"],
+        "default_model": "gemini-2.0-flash",
+    },
+    "together": {
+        "label": "Together AI",
+        "base_url": "https://api.together.xyz/v1",
+        "api_key_env": "TOGETHER_API_KEY",
+        "models": ["meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo", "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo"],
+        "default_model": "meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo",
+    },
+    "mistral": {
+        "label": "Mistral AI",
+        "base_url": "https://api.mistral.ai/v1",
+        "api_key_env": "MISTRAL_API_KEY",
+        "models": ["mistral-small-latest", "mistral-large-latest", "open-mistral-7b"],
+        "default_model": "mistral-small-latest",
+    },
+    "ollama": {
+        "label": "Ollama Local (FREE)",
+        "base_url": "http://localhost:11434/v1",
+        "api_key_env": None,
+        "models": ["llama3.2:3b", "mistral:7b", "qwen2.5:7b", "llama3.1:8b"],
+        "default_model": "llama3.2:3b",
     },
     "custom": {
-        "label": "Custom URL",
+        "label": "Custom OpenAI-Compatible Endpoint",
         "base_url": "http://localhost:11434/v1",
         "api_key_env": None,
         "models": [],
@@ -70,9 +103,9 @@ def reset_breakers():
 
 # task -> preferred provider order
 TASK_ROUTING = {
-    "extract": ["groq", "nvidia", "openrouter", "google"],
-    "redteam": ["groq", "nvidia", "openrouter", "google"],
-    "chat": ["groq", "openrouter", "google", "nvidia"],
+    "extract": ["openai", "deepseek", "groq", "openrouter", "nvidia", "google", "together", "ollama", "custom"],
+    "redteam": ["openai", "deepseek", "groq", "openrouter", "nvidia", "google", "together", "ollama", "custom"],
+    "chat": ["openai", "deepseek", "groq", "openrouter", "google", "nvidia", "together", "ollama", "custom"],
 }
 
 
@@ -85,13 +118,24 @@ def _stored_key(user_id: str, provider: str):
     return row_to_dict(row)
 
 
+def get_user_configured_providers(user_id: str) -> list[str]:
+    """Return all providers for which the user has stored a valid BYOK key."""
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT provider FROM user_api_keys WHERE user_id=? AND is_valid=1 ORDER BY last_used_at DESC, created_at DESC",
+        (user_id,)).fetchall()
+    conn.close()
+    return [r["provider"] for r in rows if r["provider"] in PROVIDERS]
+
+
 def resolve_credentials(user_id: str, provider: str, explicit: dict | None = None) -> dict | None:
     """Precedence: explicit request body > BYOK row (decrypted in memory) > system env > custom defaults."""
+    prov_cfg = PROVIDERS.get(provider, PROVIDERS["custom"])
     if explicit and explicit.get("provider") == provider:
         return {
-            "base_url": explicit.get("base_url") or PROVIDERS[provider]["base_url"],
+            "base_url": explicit.get("base_url") or prov_cfg["base_url"],
             "api_key": explicit.get("api_key") or "",
-            "model": explicit.get("model") or PROVIDERS[provider]["default_model"],
+            "model": explicit.get("model") or prov_cfg["default_model"],
             "headers": explicit.get("custom_headers") or {},
             "source": "explicit",
         }
@@ -100,27 +144,27 @@ def resolve_credentials(user_id: str, provider: str, explicit: dict | None = Non
         key = decrypt_api_key(row["encrypted_key"])
         if key:
             return {
-                "base_url": row.get("base_url") or PROVIDERS[provider]["base_url"],
+                "base_url": row.get("base_url") or prov_cfg["base_url"],
                 "api_key": key,
-                "model": row.get("model") or PROVIDERS[provider]["default_model"],
-                "headers": row.get("custom_headers") or {},
+                "model": row.get("model") or prov_cfg["default_model"],
+                "headers": json.loads(row.get("custom_headers_json") or "{}") if isinstance(row.get("custom_headers_json"), str) else (row.get("custom_headers") or {}),
                 "source": "byok",
             }
-    env_name = PROVIDERS[provider]["api_key_env"]
+    env_name = prov_cfg.get("api_key_env")
     if env_name and os.environ.get(env_name):
         return {
-            "base_url": PROVIDERS[provider]["base_url"],
+            "base_url": prov_cfg["base_url"],
             "api_key": os.environ[env_name],
-            "model": PROVIDERS[provider]["default_model"],
+            "model": prov_cfg["default_model"],
             "headers": {},
             "source": "env",
         }
-    if provider == "custom":
-        base = os.environ.get("VERDICT_CUSTOM_BASE_URL", "http://localhost:11434/v1")
+    if provider in ("custom", "ollama"):
+        base = os.environ.get("VERDICT_CUSTOM_BASE_URL", prov_cfg["base_url"])
         return {
             "base_url": base,
             "api_key": os.environ.get("VERDICT_CUSTOM_API_KEY", "ollama"),
-            "model": os.environ.get("VERDICT_CUSTOM_MODEL", "llama3.2"),
+            "model": os.environ.get("VERDICT_CUSTOM_MODEL", prov_cfg["default_model"] or "llama3.2"),
             "headers": {},
             "source": "custom_env",
         }
@@ -137,10 +181,21 @@ def touch_last_used(user_id: str, provider: str):
 
 async def call_llm(task: str, messages: list, json_mode: bool = False, tools: list | None = None,
                    user_id: str = "demo", temperature: float = 0.2) -> dict:
-    """Try providers in task order (circuit breaker skips recently-failed ones).
-    Returns {content, tool_calls, provider, model}. Raises RuntimeError if none."""
+    """Try providers in priority order: user BYOK keys FIRST > task fallback order.
+    Returns {content, tool_calls, provider, model}. Falls back safely."""
     errors = []
-    for provider in TASK_ROUTING.get(task, ["groq", "nvidia", "openrouter", "google"]):
+    
+    # Priority: User BYOK keys first, then standard routing
+    byok_providers = get_user_configured_providers(user_id)
+    standard_order = TASK_ROUTING.get(task, ["openai", "deepseek", "groq", "openrouter", "google"])
+    
+    # Ordered unique provider list
+    provider_chain = []
+    for p in byok_providers + standard_order:
+        if p not in provider_chain and p in PROVIDERS:
+            provider_chain.append(p)
+
+    for provider in provider_chain:
         if _breaker_open(provider):
             errors.append(f"{provider}: circuit breaker open")
             continue
@@ -148,7 +203,7 @@ async def call_llm(task: str, messages: list, json_mode: bool = False, tools: li
         if not creds or not creds.get("model"):
             continue
         try:
-            async with httpx.AsyncClient(timeout=30) as client:
+            async with httpx.AsyncClient(timeout=25) as client:
                 headers = {"Authorization": f"Bearer {creds['api_key']}", **(creds.get("headers") or {})}
                 body = {"model": creds["model"], "messages": messages, "temperature": temperature}
                 if json_mode:
@@ -160,7 +215,7 @@ async def call_llm(task: str, messages: list, json_mode: bool = False, tools: li
                                          headers=headers, json=body)
                 if resp.status_code != 200:
                     errors.append(f"{provider}: HTTP {resp.status_code}")
-                    _trip_breaker(provider)
+                    _trip_breaker(provider, seconds=30)
                     continue
                 data = resp.json()
                 choice = data["choices"][0]["message"]
@@ -174,21 +229,64 @@ async def call_llm(task: str, messages: list, json_mode: bool = False, tools: li
                 }
         except Exception as e:  # noqa: BLE001 — provider fallback chain
             errors.append(f"{provider}: {type(e).__name__}")
-            _trip_breaker(provider)
+            _trip_breaker(provider, seconds=30)
+
+    # Fallback to Free LLMs module
+    from .free_llms import call_free_llm
+    try:
+        free_res = await call_free_llm(messages, temperature=temperature, json_mode=json_mode, user_id=user_id)
+        if free_res.get("content"):
+            return {
+                "content": free_res["content"],
+                "tool_calls": [],
+                "provider": free_res.get("provider", "free_llm"),
+                "model": free_res.get("model", "free_model"),
+            }
+    except Exception as e:
+        errors.append(f"FreeLLM: {type(e).__name__}")
+
     raise RuntimeError(f"No LLM provider available. Tried: {'; '.join(errors) if errors else 'no credentials configured'}")
 
 
-async def test_connection(base_url: str, api_key: str, custom_headers: dict | None = None) -> dict:
+async def test_connection(base_url: str, api_key: str, custom_headers: dict | None = None, model: str | None = None) -> dict:
+    """Test connection with GET /models and fallback to POST /chat/completions ping."""
+    clean_url = (base_url or "https://api.openai.com/v1").rstrip('/')
+    headers = {"Authorization": f"Bearer {api_key}", **(custom_headers or {})}
+    
+    # 1. Try GET /models
     try:
-        async with httpx.AsyncClient(timeout=15) as client:
-            headers = {"Authorization": f"Bearer {api_key}", **(custom_headers or {})}
-            resp = await client.get(f"{base_url.rstrip('/')}/models", headers=headers)
+        async with httpx.AsyncClient(timeout=8) as client:
+            resp = await client.get(f"{clean_url}/models", headers=headers)
             if resp.status_code == 200:
-                models = [m.get("id") for m in resp.json().get("data", [])][:40]
+                data = resp.json()
+                models = [m.get("id") for m in data.get("data", []) if isinstance(m, dict) and m.get("id")][:40]
                 return {"is_valid": True, "models": models}
-            return {"is_valid": False, "error": f"HTTP {resp.status_code}"}
-    except Exception as e:  # noqa: BLE001
-        return {"is_valid": False, "error": str(type(e).__name__)}
+    except Exception:
+        pass
+
+    # 2. Try minimal POST /chat/completions ping
+    test_model = model or "gpt-4o-mini"
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.post(
+                f"{clean_url}/chat/completions",
+                headers=headers,
+                json={
+                    "model": test_model,
+                    "messages": [{"role": "user", "content": "ping"}],
+                    "max_tokens": 1
+                }
+            )
+            if resp.status_code in (200, 201):
+                return {"is_valid": True, "models": [test_model]}
+            elif resp.status_code == 401:
+                return {"is_valid": False, "error": "Invalid API Key (HTTP 401 Unauthorized)"}
+            elif resp.status_code == 404:
+                return {"is_valid": False, "error": f"Endpoint not found: {clean_url}/chat/completions (HTTP 404)"}
+            else:
+                return {"is_valid": False, "error": f"HTTP {resp.status_code}: {resp.text[:120]}"}
+    except Exception as e:
+        return {"is_valid": False, "error": f"Connection error: {type(e).__name__}"}
 
 
 def save_api_key(user_id: str, provider: str, api_key: str, base_url: str | None,

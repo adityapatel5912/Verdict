@@ -6,15 +6,16 @@ import type { DecisionState, HeatmapCell, HeatmapResult } from '../types';
 interface Props {
   state: DecisionState;
   did: string;
+  pageConfig?: import('../types').PageConfig | null;
   onRunScenario: (variable: string, value: number) => Promise<void>;
   onError: (msg: string | null) => void;
 }
 
 const VARS: { id: string; label: string; range: [number, number] }[] = [
-  { id: 'install_cost', label: 'Cost', range: [20000, 60000] },
-  { id: 'rate', label: 'Rate', range: [0.08, 0.25] },
-  { id: 'dust_loss', label: 'Dust', range: [0, 0.3] },
-  { id: 'maintenance', label: 'Maintenance', range: [0, 3000] },
+  { id: 'install_cost', label: 'Initial Capex / Cost', range: [10000, 80000] },
+  { id: 'rate', label: 'Unit Rate / Value', range: [0.05, 0.30] },
+  { id: 'dust_loss', label: 'Risk / Loss %', range: [0, 0.4] },
+  { id: 'maintenance', label: 'Operating Overhead', range: [0, 5000] },
 ];
 
 const CELL = 24;
@@ -35,13 +36,20 @@ function noColor(npv: number): string {
   return mix([254, 202, 202], [127, 29, 29], t);
 }
 
-export default function Heatmap({ did, onRunScenario, onError }: Props) {
-  const [xVar, setXVar] = useState('install_cost');
-  const [yVar, setYVar] = useState('rate');
+export default function Heatmap({ did, pageConfig, onRunScenario, onError }: Props) {
+  const [xVar, setXVar] = useState(pageConfig?.heatmap_axes?.x || 'install_cost');
+  const [yVar, setYVar] = useState(pageConfig?.heatmap_axes?.y || 'rate');
   const [result, setResult] = useState<HeatmapResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [hover, setHover] = useState<{ cell: HeatmapCell; px: number; py: number } | null>(null);
   const [clicked, setClicked] = useState<HeatmapCell | null>(null);
+
+  useEffect(() => {
+    if (pageConfig?.heatmap_axes) {
+      setXVar(pageConfig.heatmap_axes.x);
+      setYVar(pageConfig.heatmap_axes.y);
+    }
+  }, [pageConfig]);
 
   const run = async () => {
     setBusy(true);

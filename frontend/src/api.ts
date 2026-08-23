@@ -153,6 +153,42 @@ export const api = {
     req<import('./types').CompareResult>('/compare/run', {
       method: 'POST', body: JSON.stringify({ decision_id: did, evidence_id: evidenceId }),
     }),
+
+  // ---- Universal Decision Classification & Page Customization ----
+  classifyDecision: (did: string) =>
+    req<import('./types').ClassificationResult>('/classify-decision', {
+      method: 'POST', body: JSON.stringify({ decision_id: did }),
+    }),
+
+  // ---- Watchdog & System Logs ----
+  watchdogStatus: () => req<import('./types').WatchdogStatus>('/watchdog/status'),
+
+  watchdogLogs: (params?: import('./types').LogFilterParams) => {
+    const q = new URLSearchParams();
+    if (params?.limit) q.set('limit', String(params.limit));
+    if (params?.offset) q.set('offset', String(params.offset));
+    if (params?.level) q.set('level', params.level);
+    if (params?.source) q.set('source', params.source);
+    if (params?.search) q.set('search', params.search);
+    if (params?.start_time) q.set('start_time', String(params.start_time));
+    if (params?.end_time) q.set('end_time', String(params.end_time));
+    const qs = q.toString() ? `?${q.toString()}` : '';
+    return req<{ logs: import('./types').SystemLogEntry[]; total: number; limit: number; offset: number }>(`/watchdog/logs${qs}`);
+  },
+
+  watchdogStats: () => req<import('./types').WatchdogStats>('/watchdog/stats'),
+
+  watchdogSendClientLog: (body: { level?: string; source?: string; message: string; endpoint?: string; stack?: string; details?: Record<string, unknown> }) =>
+    req<{ recorded: boolean }>('/watchdog/client-log', {
+      method: 'POST', body: JSON.stringify(body),
+    }),
+
+  watchdogClearLogs: () => req<{ cleared: boolean; timestamp: number }>('/watchdog/logs', { method: 'DELETE' }),
+
+  watchdogTriggerTestError: (message?: string) =>
+    req<{ triggered: boolean; message: string }>(`/watchdog/trigger-test-error${message ? `?message=${encodeURIComponent(message)}` : ''}`, { method: 'POST' }),
+
+  watchdogDownloadUrl: (kind: 'all' | 'errors' = 'all') => `${BASE}/watchdog/download?kind=${kind}`,
 };
 
 export interface HistoryEntry {

@@ -26,6 +26,10 @@ interface StoreState {
   setJumpToEventId: (id: string | null) => void;
   shareOpen: boolean;
   setShareOpen: (v: boolean) => void;
+  pageConfig: import('../types').PageConfig | null;
+  setPageConfig: (cfg: import('../types').PageConfig | null) => void;
+  watchdogModalOpen: boolean;
+  setWatchdogModalOpen: (v: boolean) => void;
 }
 
 export const useStore = create<StoreState>()(
@@ -51,6 +55,10 @@ export const useStore = create<StoreState>()(
       setJumpToEventId: (id) => set({ jumpToEventId: id }),
       shareOpen: false,
       setShareOpen: (v) => set({ shareOpen: v }),
+      pageConfig: null,
+      setPageConfig: (cfg) => set({ pageConfig: cfg }),
+      watchdogModalOpen: false,
+      setWatchdogModalOpen: (v) => set({ watchdogModalOpen: v }),
     }),
     {
       name: 'verdict_notifications',

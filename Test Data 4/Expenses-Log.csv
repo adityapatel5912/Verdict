@@ -1,0 +1,7 @@
+Date,Category,Description,Cost_Rs,Cost_Type,Vendor
+2024-02-10,Rent,Shop rent increase 10% - landlord notice,25000,Fixed,Landlord
+2024-04-05,Staff Salary,Second staff for Diwali prep,18000,Variable,Staff
+2024-06-15,Inventory Wastage,Expired goods + pest damage,12000,Wastage,Loss
+2024-08-20,Electricity + Maintenance,AC + fridge maintenance + high bill,15000,Utility,GUVNL
+2024-10-01,Festival Advance,Diwali stock advance payment,85000,Inventory,Distributor
+2024-11-15,Rent + Deposit,Second shop deposit - if expand,150000,Expansion,New Landlord

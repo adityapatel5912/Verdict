@@ -4,12 +4,13 @@ import {
   Area, Brush, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { useStore } from '../store/useStore';
-import type { Assumption, TimelineEvent } from '../types';
+import type { Assumption, PageConfig, TimelineEvent } from '../types';
 import StoryMode from './StoryMode';
 
 interface Props {
   events: TimelineEvent[];
   assumptions: Assumption[];
+  pageConfig?: PageConfig | null;
   onFocusAssumption: (a: Assumption) => void;
 }
 
@@ -28,7 +29,7 @@ const TYPE_COLOR: Record<string, string> = {
 const fmtTime = (ts: number) =>
   new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
-export default function TimelineChart({ events, assumptions, onFocusAssumption }: Props) {
+export default function TimelineChart({ events, assumptions, pageConfig, onFocusAssumption }: Props) {
   const [filter, setFilter] = useState<Filter>('all');
   const [windowRange, setWindowRange] = useState<[number, number] | null>(null);
   const [active, setActive] = useState<TimelineEvent | null>(null);
@@ -162,13 +163,15 @@ export default function TimelineChart({ events, assumptions, onFocusAssumption }
     ? assumptions.find((a) => a.id === active.assumption_id) ?? null
     : null;
 
+  const headerTitle = pageConfig?.timeline_label || 'CONFIDENCE TIMELINE — Robustness with cause';
+
   return (
     <div className="card p-4" style={{ minHeight: 300 + 32 }} ref={chartRef}>
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
-          <h2 className="font-bold text-[#B8860B]">CONFIDENCE TIMELINE — Robustness with cause</h2>
+          <h2 className="font-bold text-[#B8860B]">{headerTitle}</h2>
           <p className="text-[11px] text-[#6B7280]">
-            Not 84% probability — robustness score. Every point is an event; click for old vs new.
+            Not probability — robustness score (0–100). Every point is an event; click for old vs new.
             ▼ pins = drops &gt; 10, ▲ pins = rises &gt; 5.
           </p>
         </div>

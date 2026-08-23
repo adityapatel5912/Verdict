@@ -53,7 +53,7 @@ def _grid(decision_id: str, body: HeatmapBody) -> dict:
     return {"cells": cells, "threshold": threshold, "xn": xn, "yn": yn,
             "x_var": body.x_var, "y_var": body.y_var,
             "current": {"x": inputs.get(body.x_var), "y": inputs.get(body.y_var)},
-            "engine": "Python calculate_solar() x400 — deterministic, reproducible"}
+            "engine": "Python calculate_decision() x400 — deterministic, reproducible"}
 
 
 @router.post("/calculate")

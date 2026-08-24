@@ -9,7 +9,6 @@ import TimelineChart from './components/TimelineChart';
 import AssumptionRegistry from './components/AssumptionRegistry';
 import RedTeamPanel from './components/RedTeamPanel';
 import ChatPanel from './components/ChatPanel';
-import DecisionChatBox from './components/DecisionChatBox';
 import SettingsModal from './components/SettingsModal';
 import ClaimModal from './components/ClaimModal';
 import DecisionHistory from './components/DecisionHistory';
@@ -599,7 +598,6 @@ export default function App() {
                   setBusy={setBusy}
                   isExtracting={Boolean(busy && busy.includes('Extracting'))}
                 />
-                <DecisionChatBox did={did} onRefresh={() => pollSoon(did)} onError={setError} />
                 <EvidenceGaps state={state} did={did} onRefresh={() => pollSoon(did)} onError={setError} />
               </section>
 

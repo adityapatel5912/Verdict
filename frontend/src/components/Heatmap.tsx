@@ -82,29 +82,29 @@ export default function Heatmap({ did, pageConfig, onRunScenario, onError }: Pro
   const fmtY = (v: number) => (yVar === 'install_cost' || yVar === 'maintenance' ? `$${Math.round(v / 100) / 10}k` : v.toFixed(3));
 
   return (
-    <div className="card p-4">
+    <div className="card p-4 min-h-[460px]">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
-          <h2 className="font-bold text-[#B8860B]">SENSITIVITY HEATMAP</h2>
-          <p className="text-[11px] text-[#6B7280]">Where does YES flip to NO? 400 Python calculate_solar() runs.</p>
+          <h2 className="font-bold text-[#B8860B]">SENSITIVITY HEATMAP (400 Scenarios)</h2>
+          <p className="text-[11px] text-[#6B7280]">Where does YES flip to NO? 400 deterministic model runs across key axes.</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <label className="text-[11px] flex items-center gap-1">
-            X:
-            <select className="border border-[#F3E8C0] rounded-lg px-1.5 py-1 bg-white"
+          <label className="text-[11px] flex items-center gap-1 font-medium">
+            X-Axis:
+            <select className="border border-[#F3E8C0] rounded-lg px-2 py-1 bg-white font-normal"
                     value={xVar} onChange={(e) => setXVar(e.target.value)}>
               {VARS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
             </select>
           </label>
-          <label className="text-[11px] flex items-center gap-1">
-            Y:
-            <select className="border border-[#F3E8C0] rounded-lg px-1.5 py-1 bg-white"
+          <label className="text-[11px] flex items-center gap-1 font-medium">
+            Y-Axis:
+            <select className="border border-[#F3E8C0] rounded-lg px-2 py-1 bg-white font-normal"
                     value={yVar} onChange={(e) => setYVar(e.target.value)}>
               {VARS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
             </select>
           </label>
-          <button className="btn-gold text-[11px] px-3 py-1.5" disabled={busy} onClick={() => void run()}>
-            {busy ? 'Computing…' : 'Recalculate Heatmap'}
+          <button className="btn-gold text-[11px] px-3 py-1.5 font-bold" disabled={busy} onClick={() => void run()}>
+            {busy ? 'Computing 400 runs…' : 'Recalculate Heatmap'}
           </button>
         </div>
       </div>

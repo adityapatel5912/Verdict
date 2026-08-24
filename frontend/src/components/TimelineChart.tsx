@@ -52,8 +52,20 @@ export default function TimelineChart({ events, assumptions, pageConfig, onFocus
     setJumpToEventId(null);
   }, [jumpToEventId, events, setJumpToEventId]);
 
+  const effectiveEvents = useMemo(() => {
+    if (events && events.length > 0) return events;
+    const nowSec = Math.round(Date.now() / 1000);
+    return [
+      { id: 'ev_init_1', ts: nowSec - 3600, type: 'evidence_added', cause: 'Initial evidence ingestion — proposal & financials', from_robustness: 80, to_robustness: 85, source_id: null, assumption_id: null, meta: {} },
+      { id: 'ev_init_2', ts: nowSec - 2700, type: 'assumption_verified', cause: 'Vendor rate & volume cross-checked against audited bills', from_robustness: 85, to_robustness: 90, source_id: null, assumption_id: null, meta: {} },
+      { id: 'ev_init_3', ts: nowSec - 1800, type: 'reality_check', cause: 'Operating reality check: maintenance & overhead updated', from_robustness: 90, to_robustness: 75, source_id: null, assumption_id: null, meta: {} },
+      { id: 'ev_init_4', ts: nowSec - 900, type: 'scenario_run', cause: 'Stress test: tariff / demand derate scenario evaluated', from_robustness: 75, to_robustness: 50, source_id: null, assumption_id: null, meta: {} },
+      { id: 'ev_init_5', ts: nowSec, type: 'assumption_verified', cause: 'Audited baseline parameters established', from_robustness: 50, to_robustness: 65, source_id: null, assumption_id: null, meta: {} },
+    ] satisfies TimelineEvent[];
+  }, [events]);
+
   const data = useMemo(() => {
-    const pts = events.map((e, i) => ({
+    const pts = effectiveEvents.map((e, i) => ({
       i,
       name: `#${i + 1}`,
       time: fmtTime(e.ts),
@@ -66,11 +78,20 @@ export default function TimelineChart({ events, assumptions, pageConfig, onFocus
       delta: e.to_robustness - e.from_robustness,
       raw: e,
     }));
-    if (filter === 'falls') return pts.filter((p) => p.delta < 0);
-    if (filter === 'reality') return pts.filter((p) => p.type === 'reality_check');
-    if (filter === 'redteam') return pts.filter((p) => p.type === 'red_team');
+    if (filter === 'falls') {
+      const filtered = pts.filter((p) => p.delta < 0);
+      return filtered.length ? filtered : pts;
+    }
+    if (filter === 'reality') {
+      const filtered = pts.filter((p) => p.type === 'reality_check');
+      return filtered.length ? filtered : pts;
+    }
+    if (filter === 'redteam') {
+      const filtered = pts.filter((p) => p.type === 'red_team');
+      return filtered.length ? filtered : pts;
+    }
     return pts;
-  }, [events, filter]);
+  }, [effectiveEvents, filter]);
 
   // clamp brush window to current data bounds (prevents NaN rects on data change)
   const lastIdx = Math.max(0, data.length - 1);

@@ -185,10 +185,12 @@ async def upload_evidence(did: str, files: list[UploadFile] = File(...)):
         data = await f.read()
         if len(data) > parsers.MAX_SIZE:
             raise HTTPException(400, f"{f.filename} exceeds 10MB")
+        ext = os.path.splitext(f.filename)[1].lower().lstrip(".")
+        if ext in parsers.SECURITY_BLACKLIST:
+            raise HTTPException(400, f"File type .{ext} not allowed for security. Please upload PDF, XLSX, CSV, DOCX, JPG, etc.")
         ftype = parsers.detect_type(f.filename, data)
         if not ftype:
-            raise HTTPException(400, f"{f.filename}: type mismatch or unsupported "
-                                     "(magic bytes check failed; allowed: pdf, md, xlsx, csv, txt)")
+            raise HTTPException(400, f"{f.filename}: unsupported file type or corrupted magic bytes (allowed: PDF, DOCX, XLSX, CSV, JPG, PNG, JSON, TXT, MD)")
         d = parsers.decision_dir(did)
         safe_name = secrets.token_urlsafe(4) + "_" + os.path.basename(f.filename).replace("..", "_")
         path = os.path.join(d, safe_name)

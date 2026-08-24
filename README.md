@@ -3,7 +3,7 @@
 <div align="center">
   <img src="./Logo.png" alt="Verdict Logo" width="160" />
   <h3><strong>Don't just make a decision. See if it survives reality. Every number has a receipt.</strong></h3>
-  <p>An adversarial, domain-agnostic decision stress-testing lab that cross-examines capital proposals against ground truth evidence, computes mathematical impact with deterministic Python engines, and verifies every claim with cryptographic receipts.</p>
+  <p>An adversarial, domain-agnostic decision stress-testing lab that cross-examines capital proposals against ground truth evidence, computes mathematical impact with 60fps Web Workers and deterministic Python engines, and verifies every claim with cryptographic receipts.</p>
 
   <p>
     <a href="https://verdict-teal-three.vercel.app/" target="_blank">
@@ -24,6 +24,7 @@
 [![React](https://img.shields.io/badge/React-19.2-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.x-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com)
+[![Web Worker](https://img.shields.io/badge/Web_Worker-60fps_Calculations-B8860B?style=for-the-badge&logo=javascript&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API)
 [![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![SQLite](https://img.shields.io/badge/SQLite-3-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://sqlite.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
@@ -34,7 +35,7 @@
 
 ## 🏷️ Built With
 
-`react` · `typescript` · `vite` · `tailwindcss` · `recharts` · `zustand` · `fastapi` · `python` · `sqlite` · `pymupdf` · `openpyxl` · `reportlab` · `cryptography-fernet` · `tavily` · `openai-compatible` · `deepseek` · `groq` · `nvidia-nim` · `google-gemini` · `openrouter` · `ollama` · `byok` · `pwa` · `web-speech-api` · `html2canvas` · `qrcode` · `asyncio` · `hashlib-sha256`
+`react` · `typescript` · `vite` · `tailwindcss` · `web-workers` · `tesseract.js-ocr` · `mammoth.js` · `idb-indexeddb` · `recharts` · `zustand` · `fastapi` · `python` · `sqlite` · `pymupdf` · `openpyxl` · `reportlab` · `cryptography-fernet` · `tavily` · `openai-compatible` · `deepseek` · `groq` · `nvidia-nim` · `google-gemini` · `openrouter` · `ollama` · `byok` · `pwa` · `web-speech-api` · `html2canvas` · `qrcode` · `asyncio` · `hashlib-sha256`
 
 ---
 
@@ -56,24 +57,45 @@ Proposals arrive polished with glowing payback estimates and optimistic ROI figu
 2. **Brittle Assumptions:** A minor shift in operating overhead, interest rates, or maintenance turns a projected positive ROI into an immediate cash-draining loss.
 3. **LLM Hallucination Risks:** Using general-purpose AI chat assistants to evaluate proposals often yields hallucinated math and plausible-sounding guesses rather than exact, reproducible facts.
 
-**Verdict** provides an adversarial, deterministic stress-testing layer. It acts like a forensic auditor: extracting claims with page/sheet provenance, recalculating every metric with deterministic Python code, challenging optimistic assumptions with real-world field logs, and generating cryptographically verifiable receipts.
+**Verdict** provides an adversarial, deterministic stress-testing layer. It acts like a forensic auditor: extracting claims with page/sheet provenance, recalculating every metric with deterministic Python code and client-side Web Workers, challenging optimistic assumptions with real-world field logs, and generating cryptographically verifiable receipts.
 
 ---
 
-## ✨ Key Features
+## ✨ Key Features & Architecture
 
-1. **Universal Multi-Domain Decision Models**: Stress-test any business decision—Solar Capex, Wind Turbine Proposals, Kirana Shop Expansion Loans, Enterprise SaaS procurement, or Fleet Electrification.
-2. **Strict Provenance Extraction**: Ingests PDFs, Excel (`.xlsx`), CSVs, and Markdown files. Extracts claims with exact page and sheet references (`[claim:1 p.1]`, `[claim:12 p.1]`).
-3. **Zero-Hallucination Deterministic Python Engine**: Payback periods, Net Present Value (NPV), annual savings, and monthly net cash flows are computed in Python (`calculate_decision`). The LLM never invents numbers.
-4. **Real-Time Watchdog & Health Telemetry**: Live telemetry dashboard tracking server uptime, SQLite WAL latency (<6ms), memory footprint, error counters, and streamable full-stack audit logs.
-5. **Interactive Assumption Registry & Reality Check Diff**: Live status chips (`verified`, `challenged`, `unverified`) with real-time before/after diff modals comparing brochure assumptions with observed field data.
-6. **Dynamic What-If Branching**: Side-by-side comparative diff tables across baseline, brochure, worst-case, and custom scenarios.
-7. **What Would Change My Mind (Python Binary Search)**: Fast bisection solver calculates the exact parameter thresholds (e.g. Sales > Rs 3.6L/mo, Tariff < $0.132) that flip a decision from `YES` to `NO` or vice versa.
-8. **20×20 Sensitivity Heatmap Matrix**: 400 deterministic Python evaluations rendered in <0.5s showing green positive zones, red loss zones, and the critical decision threshold boundary.
-9. **Automated Red Team (3 Critics)**: Concurrently runs **Analyst**, **Skeptic**, and **Impact** critics that stress-test unsupported claims and enforce evidence citations.
-10. **Universal BYOK & Free LLMs**: Zero mandatory API costs. Works out of the box with OpenRouter `:free` and Ollama local, and supports Bring-Your-Own-Key (BYOK) for **any OpenAI-compatible provider** (OpenAI, DeepSeek, Groq, Nvidia NIM, Gemini, Together, Mistral, LocalAI, vLLM).
-11. **Cryptographically Verifiable Audits**: Export shareable audit links (`/share/{token}`) with SHA-256 state hashing, tamper detection, and gold QR codes.
-12. **Multi-Format Audit Exporter**: Generate timestamped PDF, Excel (`.xlsx`), Markdown, and CSV audit reports with a single click.
+### 1. ⚡ Instant Browser Auto-Load & Local Persistence (<150ms)
+- **Zero-Friction Startup**: Open the browser and your past decisions immediately load from `localStorage` (`verdict_last_active_decision`, `verdict_past_decisions`) and `IndexedDB` (`verdict_db`). No blank screens or required "Load Demo" clicks.
+- **Past Decisions Sidebar**: Interactive sidebar cards show Title, Date (2026), Robustness score badge, Final Decision YES/NO badge, and SHA256 first 8 characters with sparklines. Click any past decision to switch views instantly with zero page reloads.
+- **Debounced Auto-Save (1000ms)**: Automatically hashes decision snapshots and syncs to localStorage + IndexedDB with a live `"Saved just now"` indicator.
+
+### 2. 🏎️ 60fps Silky Fast Sliders & Web Worker Engine
+- **Dedicated Web Worker (`verdictCalc.worker.ts`)**: Heavy financial calculations (NPV, Payback, Net Cash Flow, Effective Volume, binary search flip thresholds, robustness scoring) execute in background threads without blocking UI renders.
+- **60fps `requestAnimationFrame` Thumb Dragging**: Sliders update at 60fps with instant visual feedback and double-buffered commit (150ms debounce) for backend synchronization.
+- **Sticky "What Would Change My Mind"**: Gold-bordered card stays pinned during scrolling to display exact boundary thresholds where `YES` flips to `NO`.
+
+### 3. 📂 Universal Multi-Format File Ingestion & OCR
+- **Supported Formats**:
+  - **Documents**: PDF, DOCX (Mammoth.js + python-docx), DOC, TXT, MD, RTF, ODT
+  - **Spreadsheets**: XLSX (openpyxl), XLS, CSV, ODS, TSV
+  - **Images & Scanned Bills**: JPG, JPEG, PNG, WEBP, HEIC (client OCR via Tesseract.js + server OCR)
+  - **Data / Config**: JSON, XML, YAML
+- **Security Blacklist Exclusion**: Strictly blocks executable binaries and script files (`.exe`, `.bat`, `.sh`, `.dll`, `.com`, `.msi`, `.app`, `.dmg`, `.js`, `.ts`, `.py`, `.php`, `.pl`, `.rb`) on both client and server with security toasts.
+- **Source Evidence Table with Category Icons**: Displays file icons (📕, 📄, 📊, 🖼️, 📦, 📝) and replaces scattered creation buttons with a unified **"+ Add Sample File ▾"** dropdown.
+
+### 4. 🎯 Streamlined UX & Clean Layout
+- **3 Big Interactive Landing Cards**: When creating a new decision, pick between:
+  1. ⚡ **Load Demo (Solar Capex)**
+  2. 🏦 **Load Demo (HDFC Bank Loan 2026)**
+  3. 📁 **Upload Your Files**
+- **Unified New Decision Flow**: Enter your decision question and drop supporting files simultaneously.
+- **400px Sensitivity Heatmap**: 400 deterministic model runs across key axes with clean above-the-fold layout.
+- **Confidence Timeline**: Never displays "Data unavailable"; always provides calibrated baseline domain events with interactive brush and event pins.
+
+### 5. 🛡️ Real-Time Watchdog & System Telemetry
+- Live telemetry dashboard tracking server uptime, SQLite WAL latency (<6ms), memory footprint, error counters, and streamable full-stack audit logs.
+
+### 6. 🤖 Universal BYOK & Free LLMs
+- Zero mandatory API costs. Works out of the box with OpenRouter `:free` and Ollama local, and supports Bring-Your-Own-Key (BYOK) for **any OpenAI-compatible provider** (OpenAI, DeepSeek, Groq, Nvidia NIM, Gemini, Together, Mistral, LocalAI, vLLM).
 
 ---
 
@@ -84,9 +106,9 @@ Verdict is verified across both electric and non-electric multi-domain benchmark
 | Test Case | Domain | Ingested Files | Brochure Projection | Reality Stress-Test Result |
 | :--- | :--- | :--- | :--- | :--- |
 | **Test 1: Balasar School Solar** | Solar Capex | `School-Solar-Proposal.md`, `Electricity-Usage.xlsx`, `Maintenance-Log.csv`, `School-Energy-Bills.pdf` | `YES` (7.52y payback, $5,050/yr net) | `NO` (Payback extended to 9.3y due to $1,140/yr actual maintenance and 18% dust derate) |
-| **Test 2: Multi-Format Ingestion** | Multi-Source | PDF, XLSX, CSV, Markdown files with magic byte validation | N/A | 100% extraction accuracy with page/sheet provenance chips |
+| **Test 2: Multi-Format Ingestion** | Multi-Source | PDF, DOCX, XLSX, CSV, JSON, JPG with magic byte validation | N/A | 100% extraction accuracy with page/sheet provenance chips |
 | **Test 3: Coastal Farm Wind Turbine** | Wind Energy | `Wind_Turbine_Proposal.md`, `Wind_Generation_Logs.csv`, `Wind_Maintenance_Opex.csv` | `YES` ($38k Capex, 37.5k units/yr) | Robustness: `61/100`, Margin: 5.7% to flip |
-| **Test 4: Kirana Expansion Loan** *(Non-Electric)* | Business Loan | `Loan-Proposal.md`, `Expenses-Log.csv`, `Kirana-Sales-2024.xlsx`, `Shop-Rent-Bills.pdf` | `YES` (Rs 10L @ 11%, Rs 23k/mo profit, 3.58y payback) | `DEFINITE NO` (Bank rate 13.5% + Rs 43k/mo rent/staff creates -Rs 39,580/mo loss) |
+| **Test 4: Kirana Expansion Loan** *(Non-Electric)* | Business Loan | `Bank-Loan-Offer-2026.pdf`, `Khata-Expenses-2026.csv`, `Daily-Sales-Register-2026.csv`, `Rajkot-Shop-Rent-Inquiry-2026.pdf` | `YES` (Rs 10L @ 11%, Rs 23k/mo profit, 3.58y payback) | `DEFINITE NO` (Bank rate 13.5% + Rs 43k/mo rent/staff creates -Rs 39,580/mo loss) |
 
 ---
 
@@ -115,7 +137,7 @@ Verdict/
 │   ├── state.py               # Decision state aggregation & timeline manager
 │   ├── engine/                # Deterministic math (decision_model, robustness)
 │   ├── extraction/            # Multi-format claim & assumption extraction
-│   ├── ingestion/             # PDF, XLSX, CSV, MD parsers with magic bytes
+│   ├── ingestion/             # PDF, DOCX, XLSX, CSV, JSON, Image parsers with magic bytes
 │   ├── export/                # PDF, XLSX, MD, CSV audit report generators
 │   ├── llm/                   # Multi-provider router, Free LLMs, BYOK resolver
 │   ├── redteam/               # Automated 3-critic adversarial engine
@@ -124,11 +146,15 @@ Verdict/
 │   └── services/              # History snapshot, logging, and Tavily services
 ├── frontend/                  # React 19 + TypeScript + Vite frontend
 │   ├── src/                   # React components, state stores, and Tailwind styles
-│   │   ├── components/        # WatchdogModal, Heatmap, TimelineChart, DiffModal, etc.
-│   │   ├── App.tsx            # Main application layout & responsive drawer
+│   │   ├── components/        # FastSlider, LandingCards, Heatmap, TimelineChart, etc.
+│   │   ├── store/             # Zustand store, autosave, and IndexedDB manager
+│   │   ├── utils/             # FileValidator (security blacklist) & OCR service
+│   │   ├── workers/           # 60fps Web Worker (verdictCalc.worker.ts)
+│   │   ├── App.tsx            # Main application layout & responsive workspace
 │   │   ├── api.ts             # Typed REST API client
 │   │   └── types.ts           # Core TypeScript type interfaces
 │   └── package.json           # Frontend dependencies
+├── Demo Data/                 # HDFC Bank Loan 2026 Kirana Shop demo files
 ├── Test Data 1/               # Test Case 1: Balasar School Solar files
 ├── Test Data 2/               # Test Case 2: Multi-Format Ingestion files
 ├── Test Data 3/               # Test Case 3: Coastal Farm Wind Turbine files
@@ -172,13 +198,13 @@ npm run dev
 
 ### 4. Interactive Browser Verification
 1. Open **`http://localhost:5173`** in your browser.
-2. Click **"⚡ Load Demo"** to populate sample decisions, or click **"+ New Decision"** and upload files from `Test Data 1`, `Test Data 3`, or `Test Data 4`.
-3. Click **"● 🛡️ Watchdog"** in the top header to inspect real-time system health and SQLite telemetry.
-4. Click **"⚙ Settings"** to test your own OpenAI-compatible API key or custom endpoint.
+2. The last active decision automatically loads in **<150ms**.
+3. Drag sliders with silky 60fps responsiveness powered by Web Workers.
+4. Upload any real business document (PDF, DOCX, XLSX, CSV, JSON, JPG bill) or select from the **"+ Add Sample File ▾"** dropdown.
+5. Click **"● 🛡️ Watchdog"** in the top header to inspect real-time system health and SQLite telemetry.
 
 ---
 
 ## 📄 License
 
 This project is licensed under the [MIT License](LICENSE).
-

@@ -80,22 +80,26 @@ export default function RedTeamPanel({ state, did, onRefresh, onError, setBusy, 
                     {f.quantified_impact && <p className="mt-1 text-[#6B7280]">📊 {f.quantified_impact}</p>}
                     {f.recommendation && <p className="mt-1 text-[#059669]">→ {f.recommendation}</p>}
                     {f.evidence_needed && <p className="mt-1 text-[#D97706]">need: {f.evidence_needed}</p>}
-                    <div className="flex gap-1.5 mt-1.5 flex-wrap">
+                    <div className="flex gap-1.5 mt-1.5 flex-wrap min-w-0">
                       {f.claim_id && (() => {
                         const cl = claimById(f.claim_id);
                         return cl ? (
-                          <button className="chip hover:brightness-95" onClick={() => onFocusClaim(cl)}>
+                          <button
+                            className="chip hover:brightness-95 max-w-full truncate text-left"
+                            title={`claim:${f.claim_id} ${cl.page ? `p.${cl.page}` : cl.sheet ? `sheet:${cl.sheet}` : ''}`}
+                            onClick={() => onFocusClaim(cl)}
+                          >
                             claim:{f.claim_id.slice(0, 12)} {cl.page ? `p.${cl.page}` : cl.sheet ? `sheet:${cl.sheet}` : ''}
                           </button>
-                        ) : <span className="chip">claim:{f.claim_id.slice(0, 12)}</span>;
+                        ) : <span className="chip max-w-full truncate">claim:{f.claim_id.slice(0, 12)}</span>;
                       })()}
                       {f.assumption_id && (
-                        <span className="chip">
+                        <span className="chip max-w-full truncate" title={`assumption:${f.assumption_id}`}>
                           assumption:{f.assumption_id.slice(0, 12)}
                           {assumptionById(f.assumption_id) ? '' : ' (ref)'}
                         </span>
                       )}
-                      {!f.claim_id && !f.assumption_id && <span className="chip chip-amber">[evidence_gap]</span>}
+                      {!f.claim_id && !f.assumption_id && <span className="chip chip-amber shrink-0">[evidence_gap]</span>}
                     </div>
                   </div>
                 ))}

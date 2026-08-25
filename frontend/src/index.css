@@ -67,6 +67,11 @@ body { margin: 0; }
   padding: 2px 8px;
   font-weight: 500;
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: inline-block;
+  vertical-align: middle;
 }
 
 .chip-green { background: #D1FAE5; color: #065F46; }

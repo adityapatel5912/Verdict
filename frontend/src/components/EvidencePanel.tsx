@@ -323,12 +323,12 @@ export default function EvidencePanel({
               <button
                 key={c.id}
                 onClick={() => onFocusClaim(c)}
-                className="text-left text-[11px] leading-snug border border-[#F3E8C0] rounded-lg px-2 py-1.5 hover:bg-[#FFFEF5] transition-colors"
+                className="text-left text-[11px] leading-snug border border-[#F3E8C0] rounded-lg px-2 py-1.5 hover:bg-[#FFFEF5] transition-colors min-w-0 overflow-hidden"
               >
-                <span className="chip mr-1 text-[10px]">
+                <span className="chip mr-1 text-[10px] max-w-full truncate inline-block align-middle">
                   {c.evidence_filename ?? ''} {c.page ? `p.${c.page}` : c.sheet ? `sheet:${c.sheet}` : ''}
                 </span>
-                <span className="text-[#1A1A1A]">{c.text.slice(0, 110)}</span>
+                <span className="text-[#1A1A1A] break-words">{c.text.slice(0, 110)}</span>
               </button>
             ))}
             {!claimsFor(selectedEv).length && (

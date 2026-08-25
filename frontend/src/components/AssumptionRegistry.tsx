@@ -56,19 +56,23 @@ export default function AssumptionRegistry({ state, did, onFocusClaim, onRefresh
         {state.assumptions.map((a) => {
           const src = claimOf(a);
           return (
-            <div key={a.id} className="border border-[#F3E8C0] rounded-lg p-2 text-xs hover:bg-[#FFFEF5]">
-              <div className="flex items-center justify-between gap-1">
-                <span className="font-semibold text-[#1A1A1A] leading-tight">{a.statement}</span>
-                <span className={STATUS_CHIP[a.status]}>{a.status}</span>
+            <div key={a.id} className="border border-[#F3E8C0] rounded-lg p-2 text-xs hover:bg-[#FFFEF5] min-w-0 overflow-hidden">
+              <div className="flex items-center justify-between gap-1 min-w-0">
+                <span className="font-semibold text-[#1A1A1A] leading-tight break-words flex-1 min-w-0">{a.statement}</span>
+                <span className={`${STATUS_CHIP[a.status]} shrink-0`}>{a.status}</span>
               </div>
-              <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                <span className="chip">{a.value !== null ? a.value : '—'}</span>
+              <div className="flex items-center gap-1.5 mt-1 flex-wrap min-w-0">
+                <span className="chip shrink-0">{a.value !== null ? a.value : '—'}</span>
                 {src ? (
-                  <button className="chip hover:brightness-95" onClick={() => onFocusClaim(src)}>
+                  <button
+                    className="chip hover:brightness-95 max-w-full truncate text-left"
+                    title={`${src.evidence_filename ?? src.evidence_id} ${src.page ? `p.${src.page}` : src.sheet ? `sheet:${src.sheet}` : ''}`}
+                    onClick={() => onFocusClaim(src)}
+                  >
                     {src.evidence_filename ?? src.evidence_id} {src.page ? `p.${src.page}` : src.sheet ? `sheet:${src.sheet}` : ''}
                   </button>
                 ) : (
-                  <span className="chip chip-red">no source — evidence gap</span>
+                  <span className="chip chip-red shrink-0">no source — evidence gap</span>
                 )}
               </div>
               {a.note && <p className="text-[10px] text-[#6B7280] mt-1 leading-snug">{a.note}</p>}

@@ -9,11 +9,14 @@
     <a href="https://verdict-teal-three.vercel.app/" target="_blank">
       <img src="https://img.shields.io/badge/🚀_TRY_IT_OUT_LIVE-verdict--teal--three.vercel.app-B8860B?style=for-the-badge&labelColor=1A1A1A" alt="Try Verdict Live" />
     </a>
+    <a href="https://youtu.be/_SRem1WiSsU?si=5fwfS_k9Z_0saH2K" target="_blank">
+      <img src="https://img.shields.io/badge/🎥_WATCH_DEMO-YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Watch Demo on YouTube" />
+    </a>
     <a href="https://github.com/adityapatel5912/Verdict" target="_blank">
       <img src="https://img.shields.io/badge/GitHub-Repository-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Repo" />
     </a>
   </p>
-  <p><strong>🌐 Live App: <a href="https://verdict-teal-three.vercel.app/">https://verdict-teal-three.vercel.app/</a></strong> | <strong>📦 GitHub: <a href="https://github.com/adityapatel5912/Verdict">https://github.com/adityapatel5912/Verdict</a></strong></p>
+  <p><strong>🌐 Live App: <a href="https://verdict-teal-three.vercel.app/">https://verdict-teal-three.vercel.app/</a></strong> | <strong>🎥 Demo Video: <a href="https://youtu.be/_SRem1WiSsU?si=5fwfS_k9Z_0saH2K">Watch on YouTube</a></strong> | <strong>📦 GitHub: <a href="https://github.com/adityapatel5912/Verdict">https://github.com/adityapatel5912/Verdict</a></strong></p>
 </div>
 
 ---
@@ -41,8 +44,8 @@
 
 ## 📽️ Demo Video & Presentation
 
-- 🎥 **Demo Video:** [Watch on YouTube](https://verdict-teal-three.vercel.app/)
-- 📑 **Pitch Deck:** [./Verdict_Deck.pptx](./Verdict_Deck.pptx)
+- 🎥 **Demo Video:** [Watch on YouTube (Demo & Pitch)](https://youtu.be/_SRem1WiSsU?si=5fwfS_k9Z_0saH2K)
+- 📑 **Pitch Deck:** [Verdict Slide Deck.pptx](./Verdict%20Slide%20Deck.pptx)
 - 🌐 **Live Web Application:** [https://verdict-teal-three.vercel.app/](https://verdict-teal-three.vercel.app/)
 - ⚙️ **Backend API Endpoint:** [https://verdict-a2jg.onrender.com](https://verdict-a2jg.onrender.com)
 
@@ -126,6 +129,7 @@ Verdict is verified across both electric and non-electric multi-domain benchmark
 ```text
 Verdict/
 ├── Logo.png                   # VERDICT gold brand logo
+├── Verdict Slide Deck.pptx    # Pitch & presentation deck
 ├── README.md                  # Comprehensive project documentation
 ├── requirements.txt           # Python backend dependencies
 ├── render.yaml                # Render backend deployment blueprint

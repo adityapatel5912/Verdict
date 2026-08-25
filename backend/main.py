@@ -6,9 +6,9 @@ import shutil
 import time
 import traceback
 
-from fastapi import Body, FastAPI, File, HTTPException, UploadFile
+from fastapi import Body, FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
 from . import state as state_svc
@@ -640,9 +640,28 @@ async def test_settings(base_url: str, api_key: str, custom_headers: dict = None
     return await provider_router.test_connection(base_url, api_key, custom_headers)
 
 
-@app.get("/health")
-def health():
-    return {"status": "ok", "engine": "python-deterministic", "version": "Verdict 2.0"}
+# ---------------- System Endpoints ----------------
+
+# Root ping endpoint
+@app.get("/", status_code=status.HTTP_200_OK, tags=["System"])
+async def root_ping():
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content={
+            "status": "healthy",
+            "service": "Verdict API",
+            "message": "Service is active and responsive"
+        }
+    )
+
+
+# Explicit health check endpoint
+@app.get("/health", status_code=status.HTTP_200_OK, tags=["System"])
+async def health_check():
+    return JSONResponse(
+        status_code=status.HTTP_200_OK,
+        content={"status": "ok"}
+    )
 
 
 # ---------------- Static SPA Serving (Production) ----------------
